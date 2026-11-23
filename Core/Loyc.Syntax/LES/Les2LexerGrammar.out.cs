@@ -1,4 +1,4 @@
-// Generated from Les2LexerGrammar.les by LeMP custom tool. LeMP version: 30.1.91.0
+// Generated from Les2LexerGrammar.les by LeMP custom tool. LeMP version: 30.4.0.0
 // Note: you can give command-line arguments to the tool via 'Custom Tool Namespace':
 // --no-out-header       Suppress this message
 // --verbose             Allow verbose messages (shown by VS as 'warnings')
@@ -337,39 +337,56 @@ namespace Loyc.Syntax.Les
 
 		private void Number()
 		{
-			int la0;
+			int la0, la1;
 			// Line 71: ([−])?
 			la0 = LA0;
 			if (la0 == '−')
 				Skip();
-			// Line 72: ( HexNumber / BinNumber / DecNumber )
+			// Line 73: ( &([0] [Xx] ([.])? [0-9A-Fa-f]) HexNumber / &([0] [Bb] ([.])? [01]) BinNumber / DecNumber )
 			la0 = LA0;
 			if (la0 == '0') {
-				switch (LA(1)) {
-				case 'X': case 'x':
-					HexNumber();
-					break;
-				case 'B': case 'b':
-					BinNumber();
-					break;
-				default:
+				if (Try_Number_Test0(0)) {
+					if (Try_Number_Test1(0)) {
+						switch (LA(1)) {
+						case 'X': case 'x':
+							HexNumber();
+							break;
+						case 'B': case 'b':
+							BinNumber();
+							break;
+						default:
+							DecNumber();
+							break;
+						}
+					} else {
+						la1 = LA(1);
+						if (la1 == 'X' || la1 == 'x')
+							HexNumber();
+						else
+							DecNumber();
+					}
+				} else if (Try_Number_Test1(0)) {
+					la1 = LA(1);
+					if (la1 == 'B' || la1 == 'b')
+						BinNumber();
+					else
+						DecNumber();
+				} else
 					DecNumber();
-					break;
-				}
 			} else
 				DecNumber();
-			// line 73
+			// line 76
 			_textValue = Text();
-			// Line 74: (NormalId / {..})
+			// Line 77: (NormalId / {..})
 			la0 = LA0;
 			if (Number_set0.Contains(la0)) {
-				// line 74
+				// line 77
 				int suffixStart = InputPosition;
 				NormalId();
-				// line 76
+				// line 79
 				_value = IdToSymbol("_" + CharSource.Slice(suffixStart, InputPosition - suffixStart));
 			} else
-				// line 77
+				// line 80
 				_value = sy__;
 		}
 		
@@ -378,10 +395,10 @@ namespace Loyc.Syntax.Les
 		private void SQString()
 		{
 			int la0, la1;
-			// line 84
+			// line 87
 			_hasEscapes = false;
 			Skip();
-			// Line 85: ([\\] [^\$] | [^\$\n\r'\\])*
+			// Line 88: ([\\] [^\$] | [^\$\n\r'\\])*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '\\') {
@@ -389,7 +406,7 @@ namespace Loyc.Syntax.Les
 					if (la1 != -1) {
 						Skip();
 						Skip();
-						// line 85
+						// line 88
 						_hasEscapes = true;
 					} else
 						break;
@@ -398,24 +415,24 @@ namespace Loyc.Syntax.Les
 				else
 					break;
 			}
-			// Line 86: (['] / {..})
+			// Line 89: (['] / {..})
 			la0 = LA0;
 			if (la0 == '\'')
 				Skip();
 			else
-				// line 86
+				// line 89
 				_hasEscapes = true;
-			// line 87
+			// line 90
 			UnescapeSQStringValue();
 		}
 
 		private void DQString()
 		{
 			int la0, la1;
-			// line 90
+			// line 93
 			_hasEscapes = false;
 			Skip();
-			// Line 91: ([\\] [^\$] | [^\$\n\r"\\])*
+			// Line 94: ([\\] [^\$] | [^\$\n\r"\\])*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '\\') {
@@ -423,7 +440,7 @@ namespace Loyc.Syntax.Les
 					if (la1 != -1) {
 						Skip();
 						Skip();
-						// line 91
+						// line 94
 						_hasEscapes = true;
 					} else
 						break;
@@ -432,31 +449,31 @@ namespace Loyc.Syntax.Les
 				else
 					break;
 			}
-			// Line 92: (["] / {..})
+			// Line 95: (["] / {..})
 			la0 = LA0;
 			if (la0 == '"')
 				Skip();
 			else
-				// line 92
+				// line 95
 				_hasEscapes = true;
-			// line 93
+			// line 96
 			UnescapeString(false);
 		}
 
 		private void TQString()
 		{
 			int la0, la1, la2;
-			// line 96
+			// line 99
 			_hasEscapes = true;
-			// Line 97: (["] ["] ["] nongreedy(Newline / [^\$])* ["] ["] ["] | ['] ['] ['] nongreedy(Newline / [^\$])* ['] ['] ['])
+			// Line 100: (["] ["] ["] nongreedy(Newline / [^\$])* ["] ["] ["] | ['] ['] ['] nongreedy(Newline / [^\$])* ['] ['] ['])
 			la0 = LA0;
 			if (la0 == '"') {
-				// line 97
+				// line 100
 				_style = NodeStyle.TDQStringLiteral;
 				Skip();
 				Match('"');
 				Match('"');
-				// Line 98: nongreedy(Newline / [^\$])*
+				// Line 101: nongreedy(Newline / [^\$])*
 				for (;;) {
 					switch (LA0) {
 					case '"':
@@ -487,12 +504,12 @@ namespace Loyc.Syntax.Les
 				Match('"');
 				Match('"');
 			} else {
-				// line 99
+				// line 102
 				_style |= NodeStyle.TQStringLiteral;
 				Match('\'');
 				Match('\'');
 				Match('\'');
-				// Line 100: nongreedy(Newline / [^\$])*
+				// Line 103: nongreedy(Newline / [^\$])*
 				for (;;) {
 					switch (LA0) {
 					case '\'':
@@ -523,23 +540,23 @@ namespace Loyc.Syntax.Les
 				Match('\'');
 				Match('\'');
 			}
-			// line 101
+			// line 104
 			UnescapeString(true);
 		}
 
 		private void BQString()
 		{
 			int la0;
-			// line 105
+			// line 108
 			_hasEscapes = false;
 			Skip();
-			// Line 106: ([\\] [^\$] | [^\$\n\r\\`])*
+			// Line 109: ([\\] [^\$] | [^\$\n\r\\`])*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '\\') {
 					Skip();
 					MatchExcept();
-					// line 106
+					// line 109
 					_hasEscapes = true;
 				} else if (!(la0 == -1 || la0 == '\n' || la0 == '\r' || la0 == '`'))
 					Skip();
@@ -552,7 +569,7 @@ namespace Loyc.Syntax.Les
 		private void BQOperator()
 		{
 			BQString();
-			// line 108
+			// line 111
 			_value = ParseBQStringValue();
 		}
 		
@@ -574,13 +591,13 @@ namespace Loyc.Syntax.Les
 		private void NormalId()
 		{
 			int la0;
-			// Line 116: (IdStartChar | IdExtLetter)
+			// Line 119: (IdStartChar | IdExtLetter)
 			la0 = LA0;
 			if (NormalId_set0.Contains(la0))
 				IdStartChar();
 			else
 				IdExtLetter();
-			// Line 117: ( IdStartChar | [0-9] | IdExtLetter | ['] &!{LA($LI) == '\'' && LA($LI + 1) == '\''} )*
+			// Line 120: ( IdStartChar | [0-9] | IdExtLetter | ['] &!{LA($LI) == '\'' && LA($LI + 1) == '\''} )*
 			for (;;) {
 				la0 = LA0;
 				if (NormalId_set0.Contains(la0))
@@ -603,18 +620,18 @@ namespace Loyc.Syntax.Les
 		private void FancyId()
 		{
 			int la0;
-			// Line 119: (BQString | (LettersOrPunc | IdExtLetter) (LettersOrPunc | IdExtLetter)*)
+			// Line 122: (BQString | (LettersOrPunc | IdExtLetter) (LettersOrPunc | IdExtLetter)*)
 			la0 = LA0;
 			if (la0 == '`')
 				BQString();
 			else {
-				// Line 119: (LettersOrPunc | IdExtLetter)
+				// Line 122: (LettersOrPunc | IdExtLetter)
 				la0 = LA0;
 				if (FancyId_set0.Contains(la0))
 					LettersOrPunc();
 				else
 					IdExtLetter();
-				// Line 119: (LettersOrPunc | IdExtLetter)*
+				// Line 122: (LettersOrPunc | IdExtLetter)*
 				for (;;) {
 					la0 = LA0;
 					if (FancyId_set0.Contains(la0))
@@ -629,31 +646,31 @@ namespace Loyc.Syntax.Les
 
 		private void Symbol()
 		{
-			// line 121
+			// line 124
 			_hasEscapes = false;
 			Skip();
 			Skip();
 			FancyId();
-			// line 123
+			// line 126
 			UnescapeSymbolValue();
 		}
 
 		private void Id()
 		{
 			int la0, la1;
-			// Line 126: (NormalId | [@] FancyId)
+			// Line 129: (NormalId | [@] FancyId)
 			la0 = LA0;
 			if (Number_set0.Contains(la0)) {
 				NormalId();
-				// line 126
+				// line 129
 				ParseIdValue(false);
 			} else {
 				Match('@');
 				FancyId();
-				// line 127
+				// line 130
 				ParseIdValue(true);
 			}
-			// Line 129: ((TQString / DQString))?
+			// Line 132: ((TQString / DQString))?
 			do {
 				la0 = LA0;
 				if (la0 == '"')
@@ -666,12 +683,12 @@ namespace Loyc.Syntax.Les
 				break;
 			match1:
 				{
-					// line 130
+					// line 133
 					var old_startPosition_10 = _startPosition;
 					try {
 						_startPosition = InputPosition;
 						_type = TT.Literal;
-						// Line 134: (TQString / DQString)
+						// Line 137: (TQString / DQString)
 						la0 = LA0;
 						if (la0 == '"') {
 							la1 = LA(1);
@@ -703,21 +720,21 @@ namespace Loyc.Syntax.Les
 		private void Comma()
 		{
 			Skip();
-			// line 146
+			// line 149
 			_value = S.Comma;
 		}
 
 		private void Semicolon()
 		{
 			Skip();
-			// line 147
+			// line 150
 			_value = S.Semicolon;
 		}
 
 		private void At()
 		{
 			Skip();
-			// line 148
+			// line 151
 			_value = GSymbol.Empty;
 		}
 
@@ -730,7 +747,7 @@ namespace Loyc.Syntax.Les
 		private void Operator()
 		{
 			OpChar();
-			// Line 150: (OpChar)*
+			// Line 153: (OpChar)*
 			for (;;) {
 				switch (LA0) {
 				case '!': case '$': case '%': case '&':
@@ -745,16 +762,16 @@ namespace Loyc.Syntax.Les
 				}
 			}
 		stop:;
-			// line 150
+			// line 153
 			ParseNormalOp();
 		}
 
 		//[private] token BackslashOp @{ '\\' FancyId? {ParseBackslashOp();} };
 		private void LParen()
 		{
-			// line 153
+			// line 156
 			var prev = LA(-1);
-			// line 154
+			// line 157
 			_type = prev == ' ' || prev == '\t' ? TT.SpaceLParen : TT.LParen;
 			Skip();
 		}
@@ -766,7 +783,7 @@ namespace Loyc.Syntax.Les
 			int la0;
 			Skip();
 			Skip();
-			// Line 160: ([^\$\n\r])*
+			// Line 163: ([^\$\n\r])*
 			for (;;) {
 				la0 = LA0;
 				if (!(la0 == -1 || la0 == '\n' || la0 == '\r'))
@@ -774,7 +791,7 @@ namespace Loyc.Syntax.Les
 				else
 					break;
 			}
-			// Line 160: (Newline)?
+			// Line 163: (Newline)?
 			la0 = LA0;
 			if (la0 == '\n' || la0 == '\r')
 				Newline();
@@ -789,7 +806,7 @@ namespace Loyc.Syntax.Les
 		Maybe<Token> NextToken()
 		{
 			int la0, la1, la2;
-			// line 166
+			// line 169
 			Spaces();
 			_value = null;
 			_textValue = default(UString);
@@ -798,7 +815,7 @@ namespace Loyc.Syntax.Les
 				return NoValue.Value;
 			}
 			_startPosition = InputPosition;
-			// Line 175: ( &{InputPosition == 0} Shebang / Symbol / Number / Id / Newline / SLComment / MLComment / TQString / DQString / SQString / BQOperator / Comma / Semicolon / LParen / [)] / [[] / [\]] / [{] / [}] / At / Operator )
+			// Line 178: ( &{InputPosition == 0} Shebang / Symbol / Number / Id / Newline / SLComment / MLComment / TQString / DQString / SQString / BQOperator / Comma / Semicolon / LParen / [)] / [[] / [\]] / [{] / [}] / At / Operator )
 			do {
 				la0 = LA0;
 				switch (la0) {
@@ -807,7 +824,7 @@ namespace Loyc.Syntax.Les
 						if (InputPosition == 0) {
 							la1 = LA(1);
 							if (la1 == '!') {
-								// line 176
+								// line 179
 								_type = TT.Shebang;
 								Shebang();
 							} else
@@ -822,7 +839,7 @@ namespace Loyc.Syntax.Les
 						if (la1 == '@') {
 							la2 = LA(2);
 							if (NextToken_set0.Contains(la2)) {
-								// line 177
+								// line 180
 								_type = TT.Literal;
 								Symbol();
 							} else
@@ -872,10 +889,10 @@ namespace Loyc.Syntax.Les
 					goto matchNumber;
 				case '\n': case '\r':
 					{
-						// line 180
+						// line 183
 						_type = TT.Newline;
 						Newline();
-						// line 180
+						// line 183
 						_value = WhitespaceTag.Value;
 					}
 					break;
@@ -883,13 +900,13 @@ namespace Loyc.Syntax.Les
 					{
 						la1 = LA(1);
 						if (la1 == '/') {
-							// line 181
+							// line 184
 							_type = TT.SLComment;
 							SLComment();
 						} else if (la1 == '*') {
 							la2 = LA(2);
 							if (la2 != -1) {
-								// line 182
+								// line 185
 								_type = TT.MLComment;
 								MLComment();
 							} else
@@ -924,63 +941,63 @@ namespace Loyc.Syntax.Les
 					}
 				case '`':
 					{
-						// line 186
+						// line 189
 						_type = TT.BQOperator;
 						BQOperator();
 					}
 					break;
 				case ',':
 					{
-						// line 187
+						// line 190
 						_type = TT.Comma;
 						Comma();
 					}
 					break;
 				case ';':
 					{
-						// line 188
+						// line 191
 						_type = TT.Semicolon;
 						Semicolon();
 					}
 					break;
 				case '(':
 					{
-						// line 189
+						// line 192
 						_type = TT.LParen;
 						LParen();
 					}
 					break;
 				case ')':
 					{
-						// line 190
+						// line 193
 						_type = TT.RParen;
 						Skip();
 					}
 					break;
 				case '[':
 					{
-						// line 191
+						// line 194
 						_type = TT.LBrack;
 						Skip();
 					}
 					break;
 				case ']':
 					{
-						// line 192
+						// line 195
 						_type = TT.RBrack;
 						Skip();
 					}
 					break;
 				case '{':
 					{
-						// line 193
+						// line 196
 						_type = TT.LBrace;
 						Skip();
 					}
 					break;
 				case '}':
 					{
-						// line 194
+						// line 197
 						_type = TT.RBrace;
 						Skip();
 					}
@@ -995,17 +1012,17 @@ namespace Loyc.Syntax.Les
 					if (NextToken_set2.Contains(la0))
 						goto matchId;
 					else {
-						// line 197
+						// line 200
 						_value = null;
-						// Line 198: ([\$] | [^\$])
+						// Line 201: ([\$] | [^\$])
 						la0 = LA0;
 						if (la0 == -1) {
 							Skip();
-							// line 198
+							// line 201
 							_type = TT.EOF;
 						} else {
 							Skip();
-							// line 199
+							// line 202
 							_type = TT.Unknown;
 						}
 					}
@@ -1014,47 +1031,47 @@ namespace Loyc.Syntax.Les
 				break;
 			matchNumber:
 				{
-					// line 178
+					// line 181
 					_type = TT.Literal;
 					Number();
 				}
 				break;
 			matchId:
 				{
-					// line 179
+					// line 182
 					_type = TT.Id;
 					Id();
 				}
 				break;
 			matchTQString:
 				{
-					// line 183
+					// line 186
 					_type = TT.Literal;
 					TQString();
 				}
 				break;
 			matchDQString:
 				{
-					// line 184
+					// line 187
 					_type = TT.Literal;
 					DQString();
 				}
 				break;
 			matchSQString:
 				{
-					// line 185
+					// line 188
 					_type = TT.Literal;
 					SQString();
 				}
 				break;
 			matchAt:
 				{
-					// line 195
+					// line 198
 					_type = TT.At;
 					At();
 				}
 			} while (false);
-			// line 201
+			// line 204
 			Debug.Assert(InputPosition > _startPosition);
 			return _current = new Token((int) _type, _startPosition, Text(), _style, _value, _textValue);
 		}
@@ -1067,7 +1084,7 @@ namespace Loyc.Syntax.Les
 		bool TDQStringLine()
 		{
 			int la0, la1, la2;
-			// Line 211: nongreedy([^\$])*
+			// Line 214: nongreedy([^\$])*
 			for (;;) {
 				switch (LA0) {
 				case '\n': case '\r':
@@ -1093,17 +1110,17 @@ namespace Loyc.Syntax.Les
 				}
 			}
 		stop:;
-			// Line 211: (Newline | ["] ["] ["])
+			// Line 214: (Newline | ["] ["] ["])
 			la0 = LA0;
 			if (la0 == '\n' || la0 == '\r') {
 				Newline(true);
-				// line 211
+				// line 214
 				return false;
 			} else {
 				Match('"');
 				Match('"');
 				Match('"');
-				// line 211
+				// line 214
 				return true;
 			}
 		}
@@ -1112,7 +1129,7 @@ namespace Loyc.Syntax.Les
 		bool TSQStringLine()
 		{
 			int la0, la1, la2;
-			// Line 213: nongreedy([^\$])*
+			// Line 216: nongreedy([^\$])*
 			for (;;) {
 				switch (LA0) {
 				case '\n': case '\r':
@@ -1138,17 +1155,17 @@ namespace Loyc.Syntax.Les
 				}
 			}
 		stop:;
-			// Line 213: (Newline | ['] ['] ['])
+			// Line 216: (Newline | ['] ['] ['])
 			la0 = LA0;
 			if (la0 == '\n' || la0 == '\r') {
 				Newline(true);
-				// line 213
+				// line 216
 				return false;
 			} else {
 				Match('\'');
 				Match('\'');
 				Match('\'');
-				// line 213
+				// line 216
 				return true;
 			}
 		}
@@ -1157,7 +1174,7 @@ namespace Loyc.Syntax.Les
 		bool MLCommentLine(ref int nested)
 		{
 			int la0, la1;
-			// Line 217: greedy( &{nested > 0} [*] [/] / [/] [*] / [^\$\n\r*] / [*] &!([/]) )*
+			// Line 220: greedy( &{nested > 0} [*] [/] / [/] [*] / [^\$\n\r*] / [*] &!([/]) )*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '*') {
@@ -1166,7 +1183,7 @@ namespace Loyc.Syntax.Les
 						if (la1 == '/') {
 							Skip();
 							Skip();
-							// line 217
+							// line 220
 							nested--;
 						} else
 							goto match4;
@@ -1187,7 +1204,7 @@ namespace Loyc.Syntax.Les
 					if (la1 == '*') {
 						Skip();
 						Skip();
-						// line 218
+						// line 221
 						nested++;
 					} else
 						Skip();
@@ -1202,16 +1219,16 @@ namespace Loyc.Syntax.Les
 					Check(!Try_MLCommentLine_Test0(0), "Did not expect [/]");
 				}
 			}
-			// Line 222: (Newline | [*] [/])
+			// Line 225: (Newline | [*] [/])
 			la0 = LA0;
 			if (la0 == '\n' || la0 == '\r') {
 				Newline(true);
-				// line 222
+				// line 225
 				return false;
 			} else {
 				Match('*');
 				Match('/');
-				// line 222
+				// line 225
 				return true;
 			}
 		}
@@ -1236,6 +1253,46 @@ namespace Loyc.Syntax.Les
 				if (!TryMatch(HexNumber_Test0_set0))
 					return false;
 			}
+			return true;
+		}
+
+		private bool Try_Number_Test0(int lookaheadAmt) {
+			using (new SavePosition(this, lookaheadAmt))
+				return Number_Test0();
+		}
+		private bool Number_Test0()
+		{
+			int la0;
+			if (!TryMatch('0'))
+				return false;
+			if (!TryMatch('X', 'x'))
+				return false;
+			// Line 73: ([.])?
+			la0 = LA0;
+			if (la0 == '.')
+				Skip();
+			if (!TryMatch(HexDigit_set0))
+				return false;
+			return true;
+		}
+
+		private bool Try_Number_Test1(int lookaheadAmt) {
+			using (new SavePosition(this, lookaheadAmt))
+				return Number_Test1();
+		}
+		private bool Number_Test1()
+		{
+			int la0;
+			if (!TryMatch('0'))
+				return false;
+			if (!TryMatch('B', 'b'))
+				return false;
+			// Line 74: ([.])?
+			la0 = LA0;
+			if (la0 == '.')
+				Skip();
+			if (!TryMatch('0', '1'))
+				return false;
 			return true;
 		}
 

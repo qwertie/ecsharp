@@ -446,8 +446,8 @@ namespace Loyc.Syntax.Les
 			Case("x=\"Hello\n", A(TT.Id, TT.Assignment, TT.Literal, TT.Newline), _("x"), _("'="), new Error("Hello"), null);
 			Case("'\n'o'\"pq\n?", A(TT.SingleQuote, TT.Newline, TT.Literal, TT.Literal, TT.Newline, TT.NormalOp),
 			                      _("'"), null, L("o", "c"), new Error("pq"), null, _("'?"));
-			// No longer a lexer error
-			Case("0x!0b", A(TT.Literal, TT.Not, TT.Literal), L("0x", "_"), _("'!"), L("0b", "_"));
+			// 0x or 0b is a prefix only if a hex or binary digit follows
+			Case("0x!0b", A(TT.Literal, TT.Not, TT.Literal), L("0", "_x"), _("'!"), L("0", "_b"));
 			Case("0b102", A(TT.Literal), L("0b102", "_"));
 			//Case("0xFF_0000_0000_0000_0000U", A(TT.Literal), new Error(L("0xFF_0000_0000_0000_0000", "_U")));
 			//Case("0xFFFF_FFFF_0000_0000L", A(TT.Literal), new Error(L("0xFFFF_FFFF_0000_0000", "_L")));

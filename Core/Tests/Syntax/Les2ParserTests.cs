@@ -26,6 +26,25 @@ namespace Loyc.Syntax.Les
 		}
 
 		[Test]
+		public void SlashEscape()
+		{
+			// JSON allows the escape \/ (but triple-quoted strings use different escapes)
+			Test(Mode.Expr, 0, @"""x\/y""", String("x/y"));
+			Test(Mode.Expr, 0, @"""""""x\/y""""""", String(@"x\/y"));
+		}
+
+		[Test]
+		public void HexAndBinaryPrefixes()
+		{
+			// 0x or 0b is a prefix only if a hex or binary digit follows
+			Test(Mode.Expr, 0, "0x1F", Number(0x1F));
+			Test(Mode.Expr, 0, "0b101", Number(5));
+			Test(Mode.Expr, 0, "0bytes", F.Literal((UString)"0", (Symbol)"_bytes"));
+			Test(Mode.Expr, 0, "0b2", F.Literal((UString)"0", (Symbol)"_b2"));
+			Test(Mode.Expr, 0, "0xgood", F.Literal((UString)"0", (Symbol)"_xgood"));
+		}
+
+		[Test]
 		public void ParseErrors()
 		{
 			MessageHolder msgs;

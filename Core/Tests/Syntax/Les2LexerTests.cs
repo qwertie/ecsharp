@@ -285,9 +285,8 @@ namespace Loyc.Syntax.Les
 			Case("x=\"Hello\n",     A(TT.Id, TT.Assignment, TT.Literal, TT.Newline), _("x"), _("'="), ERROR, WS);
 			Case("'\n'o''pq\n?''",  A(TT.Literal, TT.Newline, TT.Literal, TT.Literal, TT.Newline, TT.NormalOp, TT.Literal),
 			                        ERROR, WS, L("o", "c"), ERROR, WS, _("'?"), L("", "c"));
-			// Probably "0x" should be an error, but it's a minor hassle to detect 
-			// the error so it is left undetected.
-			Case("0x!0b",           A(TT.Literal, TT.Not, TT.Literal), Num("0x"), _("'!"), ERROR);
+			// 0x or 0b is a prefix only if a hex or binary digit follows
+			Case("0x!0b",           A(TT.Literal, TT.Not, TT.Literal), L("0", "_x"), _("'!"), L("0", "_b"));
 			Case("`weird\nnewline", A(TT.BQOperator, TT.Newline, TT.Id), ERROR, WS, _("newline"));
 		}
 

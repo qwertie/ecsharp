@@ -290,7 +290,7 @@ namespace Loyc.Syntax.Les
 				"(x)", "()", "(x;)", "(a, b)", "(a; b)", "(@a x)", "((x))",
 				"@a x", "@a @b x", "@[a, b] x", "@(Foo(x)) y", "@a (x)", "@a x: y",
 				"[@.x [1, 2], @@x]", "`foo bar`", "`true`", "re\"x\"", "`m`\"x\"",
-				"5L", "123px", "1.5f", "'x'", "`'+`(a, b)", "x'", "#if", "{a; b}", "1bytes", "1_x",
+				"5L", "123px", "1.5f", "'x'", "`'+`(a, b)", "x'", "#if", "{a; b}", "1bytes", "1_x", "0bytes", "0b2", "0xgood",
 				@"""\x80""", @"""\uD83D\uDCA9""", @"""\uDCA9""", "@[a]x", "@(a)x",
 				"@Foo(x) y", "@Foo[x] y", "@Foo.x(1, (2))(y) a", "@a.b x", "@a:b x", "@-a x", "@(a).b x", "@a@b x",
 			};
