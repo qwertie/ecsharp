@@ -63,6 +63,16 @@ namespace Loyc.Syntax.Les
 			return CharSource.Slice(_startPosition, InputPosition - _startPosition);
 		}
 
+		/// <summary>Returns an error handler for <see cref="Les3Lexer.UnescapeQuotedString"/>,
+		/// which reports an error at an index in <c>text</c> (counting from <c>text.InternalStart</c>),
+		/// while <c>Error()</c> expects an index relative to <c>InputPosition</c>.</summary>
+		/// <param name="textStart">Index of <c>text</c> in <c>CharSource</c></param>
+		protected Action<int, string> ErrorInText(UString text, int textStart)
+		{
+			int offset = textStart - text.InternalStart - InputPosition;
+			return (index, message) => Error(index + offset, message);
+		}
+
 		protected sealed override void AfterNewline() // sealed to avoid virtual call
 		{
 			base.AfterNewline();
@@ -89,7 +99,7 @@ namespace Loyc.Syntax.Les
 			if (!_hasEscapes)
 				_textValue = text.Slice(1, text.Length - 2);
 			else
-				_textValue = Les3Lexer.UnescapeQuotedString(ref text, Error);
+				_textValue = Les3Lexer.UnescapeQuotedString(ref text, ErrorInText(text, _startPosition));
 		}
 
 		protected internal static object ParseSQStringValue(UString text, Action<int, string> Error)
@@ -122,7 +132,7 @@ namespace Loyc.Syntax.Les
 				return "";
 			if (_hasEscapes) {
 				UString original = CharSource.Slice(_startPosition, InputPosition - _startPosition);
-				_textValue = Les3Lexer.UnescapeQuotedString(ref original, Error, IndentString, allowExtraIndent, allowSlashEscape: true, allowLineContinuation: true);
+				_textValue = Les3Lexer.UnescapeQuotedString(ref original, ErrorInText(original, _startPosition), IndentString, allowExtraIndent, allowSlashEscape: true, allowLineContinuation: true);
 				Debug.Assert(original.IsEmpty);
 			} else {
 				Debug.Assert(CharSource.TryGet(InputPosition - 1, '?') == CharSource.TryGet(_startPosition, '!'));
@@ -218,7 +228,7 @@ namespace Loyc.Syntax.Les
 				// includes @etc-etc and @`backquoted`
 				UString original = CharSource.Slice(_startPosition, InputPosition - _startPosition);
 				bool checkForNamedLiteral;
-				id = ParseIdentifier(ref original, Error, out checkForNamedLiteral);
+				id = ParseIdentifier(ref original, ErrorInText(original, _startPosition), out checkForNamedLiteral);
 				Debug.Assert(original.IsEmpty);
 				if (checkForNamedLiteral) {
 					object? namedValue;
@@ -245,7 +255,7 @@ namespace Loyc.Syntax.Les
 			_value = _s;
 			UString original = CharSource.Slice(_startPosition + 2, InputPosition - _startPosition - 2);
 			if (_hasEscapes) {
-				_textValue = Les3Lexer.UnescapeQuotedString(ref original, Error);
+				_textValue = Les3Lexer.UnescapeQuotedString(ref original, ErrorInText(original, _startPosition + 2));
 				Debug.Assert(original.IsEmpty);
 			} else if (original[0, '\0'] == '`')
 				_textValue = original.Substring(1, original.Length - 2);

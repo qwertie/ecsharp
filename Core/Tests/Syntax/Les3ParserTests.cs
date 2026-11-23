@@ -100,6 +100,26 @@ namespace Loyc.Syntax.Les
 		}
 
 		[Test]
+		public void StringErrorPositions()
+		{
+			// An error inside a string is reported where it occurs
+			ExpectErrorAt(@"x = ""ab\qc""", 7);
+			ExpectErrorAt(@"Foo(); x = ""ab\qc""", 14);
+			ExpectErrorAt(@"x = '\q'", 5, 2); // \q keeps its backslash: 2 characters
+			ExpectErrorAt(@"x = `a\qb`", 6);
+		}
+
+		void ExpectErrorAt(string text, int index, int errorCount = 1)
+		{
+			var msgs = new MessageHolder();
+			Les3LanguageService.Value.Parse(text, msgs).ToList();
+			if (msgs.List.Count != errorCount)
+				msgs.WriteListTo(ConsoleMessageSink.Value);
+			AreEqual(errorCount, msgs.List.Count, "Error count for «{0}»", text);
+			AreEqual(index, ((SourceRange)msgs.List[0].Context).StartIndex, "Error position for «{0}»", text);
+		}
+
+		[Test]
 		public void OtherParseErrors()
 		{
 			Test(Mode.Stmt, 1, "_u\"-2\";", F.Literal((UString)"-2", (Symbol)"_u"));

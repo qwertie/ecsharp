@@ -78,12 +78,22 @@ namespace Loyc.Syntax.Les
 			return result.Left.Or(null!); // Maybe<object>.Or requires non-null, but null is the intended default here
 		}
 
+		/// <summary>Returns an error handler for <see cref="UnescapeQuotedString"/>, which
+		/// reports an error at an index in <c>text</c> (counting from <c>text.InternalStart</c>),
+		/// while <c>Error()</c> expects an index relative to <c>InputPosition</c>.</summary>
+		/// <param name="textStart">Index of <c>text</c> in <c>CharSource</c></param>
+		protected Action<int, string> ErrorInText(UString text, int textStart)
+		{
+			int offset = textStart - text.InternalStart - InputPosition;
+			return (index, message) => Error(index + offset, message);
+		}
+
 		protected UString GetUnescapedString(bool hasEscapes, bool isTripleQuoted)
 		{
 			UString value;
 			if (hasEscapes) {
 				UString original = Text();
-				value = UnescapeQuotedString(ref original, Error, IndentString, true, allowLineContinuation: true);
+				value = UnescapeQuotedString(ref original, ErrorInText(original, _startPosition), IndentString, true, allowLineContinuation: true);
 				Debug.Assert(original.IsEmpty);
 			} else {
 				Debug.Assert(CharSource.TryGet(InputPosition - 1, '?') == CharSource.TryGet(_startPosition, '!'));
@@ -101,7 +111,7 @@ namespace Loyc.Syntax.Les
 			if (!hasBackslash)
 				return text.Slice(1, text.Length - 2);
 			else
-				return UnescapeQuotedString(ref text, Error);
+				return UnescapeQuotedString(ref text, ErrorInText(text, _startPosition));
 		}
 
 		/// <summary>Parses a normal or triple-quoted string that still includes 
