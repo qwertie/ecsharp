@@ -33,7 +33,8 @@ namespace Loyc.Syntax.Les
 		public void WS()
 		{
 			int la0, la1;
-			// Line 37: greedy( [\t ] | Newline | [/] [/] greedy([^\$\n\r\\] | [\\] &!{LA($LI) == '\\'})* ([\\] [\\])? )*
+			var start = InputPosition;
+			// Line 38: greedy( [\t ] | Newline | [/] [/] greedy([^\$\n\r\\] | [\\] &!{LA($LI) == '\\'})* ([\\] [\\])? )*
 			for (;;) {
 				switch (LA0) {
 				case '\t': case ' ':
@@ -48,7 +49,7 @@ namespace Loyc.Syntax.Les
 						if (la1 == '/') {
 							Skip();
 							Skip();
-							// Line 38: greedy([^\$\n\r\\] | [\\] &!{LA($LI) == '\\'})*
+							// Line 39: greedy([^\$\n\r\\] | [\\] &!{LA($LI) == '\\'})*
 							for (;;) {
 								la0 = LA0;
 								if (!(la0 == -1 || la0 == '\n' || la0 == '\r' || la0 == '\\'))
@@ -73,7 +74,7 @@ namespace Loyc.Syntax.Les
 									Check(!(LA(0) == '\\'), "Did not expect LA($LI) == '\\\\'");
 								}
 							}
-							// Line 38: ([\\] [\\])?
+							// Line 39: ([\\] [\\])?
 							la0 = LA0;
 							if (la0 == '\\') {
 								Skip();
@@ -88,6 +89,10 @@ namespace Loyc.Syntax.Les
 				}
 			}
 		stop:;
+			// line 41
+			if ((InputPosition != start)) {
+				_whitespaceEnd = InputPosition;
+			}
 		}
 		
 		// Expression lists ------------------------------------------------------
@@ -98,11 +103,11 @@ namespace Loyc.Syntax.Les
 		public LNodeList ExprList(ref char separator, LNodeList list = default(LNodeList))
 		{
 			int la0;
-			// Line 47: greedy(TopExpr greedy([,;] WS (TopExpr / {..}))*)?
+			// Line 49: greedy(TopExpr greedy([,;] WS (TopExpr / {..}))*)?
 			la0 = LA0;
 			if (ExprList_set0.Contains(la0)) {
 				list.Add(TopExpr());
-				// Line 48: greedy([,;] WS (TopExpr / {..}))*
+				// Line 50: greedy([,;] WS (TopExpr / {..}))*
 				for (;;) {
 					la0 = LA0;
 					if (la0 == ',' || la0 == ';') {
@@ -110,37 +115,37 @@ namespace Loyc.Syntax.Les
 						var sep = (char) LA0;
 						Skip();
 						WS();
-						// line 50
+						// line 52
 						CheckSeparator(ref separator, sep, sepIndex);
-						// Line 51: (TopExpr / {..})
+						// Line 53: (TopExpr / {..})
 						la0 = LA0;
 						if (ExprList_set0.Contains(la0))
 							list.Add(TopExpr());
 						else
-							// line 52
+							// line 54
 							CheckForMissingItem(sep, sepIndex);
 					} else
 						break;
 				}
 			}
-			// line 56
+			// line 58
 			return list;
 		}
 		static readonly HashSet<int> TopExpr_set0 = NewSetOfRanges(9, 10, 13, 13, ' ', '(', '*', '+', '-', ':', '<', '[', '^', '|', '~', '~');
 		static readonly HashSet<int> TopExpr_set1 = NewSetOfRanges('#', '#', '\'', '\'', '0', '9', 'A', 'Z', '_', '_', 'a', 'z');
 		static readonly HashSet<int> TopExpr_set2 = NewSetOfRanges('#', '#', '0', '9', 'A', 'Z', '_', '_', 'a', 'z');
-		static readonly HashSet<int> TopExpr_set3 = NewSetOfRanges(9, 10, 13, 13, ' ', ' ', '"', '#', '\'', '\'', '/', '9', 'A', 'Z', '_', 'z');
+		static readonly HashSet<int> TopExpr_set3 = NewSetOfRanges(9, 10, 13, 13, ' ', '\'', '*', '+', '-', ':', '<', '?', 'A', 'Z', '^', 'z', '|', '|', '~', '~');
 
 		// An expression with optional `@.treeDef` and `@attributes`
 		LNode TopExpr()
 		{
 			int la0, la1;
 			LNode e = default(LNode);
-			// line 61
+			// line 63
 			var attrs = LNodeList.Empty;
-			// line 62
+			// line 64
 			var treeId = default(UString);
-			// Line 63: greedy([@] [.] IdContChar greedy(IdContChar)* WS)?
+			// Line 65: greedy([@] [.] IdContChar greedy(IdContChar)* WS)?
 			la0 = LA0;
 			if (la0 == '@') {
 				la1 = LA(1);
@@ -149,7 +154,7 @@ namespace Loyc.Syntax.Les
 					Skip();
 					var treeStart = InputPosition;
 					IdContChar();
-					// Line 63: greedy(IdContChar)*
+					// Line 65: greedy(IdContChar)*
 					for (;;) {
 						la0 = LA0;
 						if (TopExpr_set2.Contains(la0)) {
@@ -202,14 +207,14 @@ namespace Loyc.Syntax.Les
 							goto stop;
 					}
 				stop:;
-					// line 63
+					// line 65
 					treeId = Text(treeStart);
 					WS();
 				}
 			}
-			// line 64
+			// line 66
 			var startIndex = InputPosition;
-			// Line 65: greedy([@] &!{LA($LI) == '@'} Attribute)*
+			// Line 67: greedy([@] &!{LA($LI) == '@'} Attribute)*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '@') {
@@ -233,7 +238,7 @@ namespace Loyc.Syntax.Les
 				}
 			}
 			e = Expr(Precedence.MinValue);
-			// line 68
+			// line 70
 			if ((!attrs.IsEmpty)) {
 				e = e.PlusAttrsBefore(attrs).WithRange(startIndex, e.Range.EndIndex);
 			}
@@ -243,40 +248,45 @@ namespace Loyc.Syntax.Les
 			return e;
 		}
 
+		// As in LESv3, an attribute is an expression without spaces (except inside brackets)
 		LNode Attribute()
 		{
 			LNode result = default(LNode);
 			var start = InputPosition;
 			WS();
-			// line 80
+			// line 83
 			if ((InputPosition != start)) {
 				Error(start - InputPosition, "Expected an attribute immediately after '@'");
 			}
-			result = Particle(true);
-			// line 82
-			if ((InputPosition == result.Range.EndIndex && ContinuesAttributeInLes3(LA0))) {
-				Error(0, "An attribute must be an identifier, literal or bracketed expression. If the attribute has arguments, put parentheses around it, as in @(Foo(x))");
+			result = Expr(Precedence.MinValue, true);
+			// line 85
+			if ((IsConjoined() && LA0 == '`')) {
+				Error(0, "BLES does not support a suffix unit (backquoted identifier) after an attribute");
 			}
 			return result;
 		}
 		
 		// Normal expressions ----------------------------------------------------
 
-		// An expression with prefix operators, calls, indexers and/or infix operators
-		LNode Expr(Precedence context)
+		// An expression with prefix operators, calls, indexers and/or infix operators. In
+		// compact mode (used for attributes), the expression ends at the first space.
+		LNode Expr(Precedence context, bool compact = false)
 		{
 			LNode e = default(LNode);
-			// line 91
+			// line 95
 			Precedence prec;
-			e = PrefixExpr();
-			// Line 95: greedy(&{context.CanParse(P.Primary)} FinishPrimaryExpr | &{context.CanParse(prec = InfixPrecedenceOf(PeekOperator()))} Operator WS Expr)*
+			e = PrefixExpr(compact);
+			// Line 99: greedy(&{!compact || IsConjoined()} &{context.CanParse(P.Primary)} FinishPrimaryExpr | &{!compact || IsConjoined()} &{context.CanParse(prec = InfixPrecedenceOf(PeekOperator()))} Operator WS Expr)*
 			for (;;) {
 				switch (LA0) {
 				case '(': case '[':
 					{
-						if (context.CanParse(P.Primary))
-							e = FinishPrimaryExpr(e);
-						else
+						if (context.CanParse(P.Primary)) {
+							if (!compact || IsConjoined())
+								e = FinishPrimaryExpr(e);
+							else
+								goto stop;
+						} else
 							goto stop;
 					}
 					break;
@@ -287,16 +297,19 @@ namespace Loyc.Syntax.Les
 				case '~':
 					{
 						if (context.CanParse(prec = InfixPrecedenceOf(PeekOperator()))) {
-							var opStart = InputPosition;
-							Operator();
-							var op = OperatorName(opStart);
-							var opRange = new IndexRange(opStart, InputPosition - opStart);
-							// line 103
-							CheckInfixOperator(op, opRange);
-							WS();
-							var rhs = Expr(prec);
-							// line 106
-							e = F.CallInfixOp(e, op, opRange, rhs);
+							if (!compact || IsConjoined()) {
+								var opStart = InputPosition;
+								Operator();
+								var op = OperatorName(opStart);
+								var opRange = new IndexRange(opStart, InputPosition - opStart);
+								// line 109
+								CheckInfixOperator(op, opRange);
+								WS();
+								var rhs = Expr(prec, compact);
+								// line 112
+								e = F.CallInfixOp(e, op, opRange, rhs);
+							} else
+								goto stop;
 						} else
 							goto stop;
 					}
@@ -306,7 +319,7 @@ namespace Loyc.Syntax.Les
 				}
 			}
 		stop:;
-			// line 108
+			// line 114
 			return e;
 		}
 
@@ -314,16 +327,16 @@ namespace Loyc.Syntax.Les
 		{
 			int la0;
 			LNode result = default(LNode);
-			// line 112
+			// line 118
 			var separator = '\0';
-			// Line 114: ([(] WS ExprList | [[] WS ExprList)
+			// Line 120: ([(] WS ExprList | [[] WS ExprList)
 			la0 = LA0;
 			if (la0 == '(') {
 				Skip();
 				WS();
 				var args = ExprList(ref separator);
 				var end = MatchCloser(')');
-				// line 116
+				// line 122
 				result = MarkCall(F.CallPrefix(e, args, new IndexRange(end - 1, 1)));
 				if ((separator == ';')) {
 					result.Style |= NodeStyle.Alternate;
@@ -334,17 +347,17 @@ namespace Loyc.Syntax.Les
 				WS();
 				var args = ExprList(ref separator, new LNodeList(e));
 				var end = MatchCloser(']');
-				// line 122
+				// line 128
 				result = F.Call(S.IndexBracks, args, e.Range.StartIndex, end, lb, lb + 1, NodeStyle.Operator);
 			}
 			return result;
 		}
 
-		LNode PrefixExpr()
+		LNode PrefixExpr(bool compact)
 		{
 			LNode e = default(LNode);
 			LNode result = default(LNode);
-			// Line 127: (Operator WS Expr | Particle)
+			// Line 133: (Operator WS Expr | Particle)
 			switch (LA0) {
 			case '!': case '$': case '%': case '&':
 			case '*': case '+': case '-': case '.':
@@ -357,32 +370,37 @@ namespace Loyc.Syntax.Les
 					var op = OperatorName(opStart);
 					var opRange = new IndexRange(opStart, InputPosition - opStart);
 					WS();
-					// line 133
+					// line 139
 					if ((IsListEnd(LA0))) {
 						return BareOperator(op, opRange);
 					}
-					e = Expr(PrefixPrecedenceOf(op, opRange));
-					// line 135
+					// line 140
+					if ((compact && !IsConjoined())) {
+						Error(0, "In an attribute, a prefix operator must be attached to its operand");
+					}
+					e = Expr(PrefixPrecedenceOf(op, opRange), compact);
+					// line 142
 					result = F.CallPrefixOp(op, opRange, e);
 				}
 				break;
 			default:
-				result = Particle();
+				result = Particle(compact);
 				break;
 			}
 			return result;
 		}
 
 		// A Particle is an identifier, literal, back-reference, or bracketed expression
-		// list. It is followed by optional whitespace.
-		LNode Particle(bool isAttribute = false)
+		// list. It is followed by optional whitespace. As in LESv3, parentheses are not
+		// recorded (with %inParens) in compact mode.
+		LNode Particle(bool compact)
 		{
 			int la0, la1;
 			LNode result = default(LNode);
 			var start = InputPosition;
-			// line 144
+			// line 152
 			var separator = '\0';
-			// Line 145: ( IdOrCustomLiteral | Number | DQString | TQString | SQChar | [@] [@] IdContChar greedy(IdContChar)* | [{] WS ExprList | [[] WS ExprList | [(] WS ExprList )
+			// Line 153: ( IdOrCustomLiteral | Number | DQString | TQString | SQChar | [@] [@] IdContChar greedy(IdContChar)* | [{] WS ExprList | [[] WS ExprList | [(] WS ExprList )
 			la0 = LA0;
 			switch (la0) {
 			case '0': case '1': case '2': case '3':
@@ -393,7 +411,7 @@ namespace Loyc.Syntax.Les
 			case '"':
 				{
 					var value = DQString();
-					// line 147
+					// line 155
 					result = Literal(start, GSymbol.Empty, value);
 				}
 				break;
@@ -405,7 +423,7 @@ namespace Loyc.Syntax.Les
 					else if (!(la1 == -1 || la1 == '\n' || la1 == '\r'))
 						result = SQChar();
 					else {
-						// line 170
+						// line 178
 						result = MissingExpr(start, "Expected an identifier, literal or bracketed expression");
 					}
 				}
@@ -416,7 +434,7 @@ namespace Loyc.Syntax.Les
 					Match('@');
 					var idStart = InputPosition;
 					IdContChar();
-					// Line 150: greedy(IdContChar)*
+					// Line 158: greedy(IdContChar)*
 					for (;;) {
 						la0 = LA0;
 						if (TopExpr_set2.Contains(la0))
@@ -476,7 +494,7 @@ namespace Loyc.Syntax.Les
 							goto stop;
 					}
 				stop:;
-					// line 151
+					// line 159
 					result = GetSharedTree(Text(idStart), start);
 				}
 				break;
@@ -486,7 +504,7 @@ namespace Loyc.Syntax.Les
 					WS();
 					var list = ExprList(ref separator);
 					var end = MatchCloser('}');
-					// line 153
+					// line 161
 					result = F.Call(S.Braces, list, start, end, start, start + 1, NodeStyle.StatementBlock);
 				}
 				break;
@@ -496,7 +514,7 @@ namespace Loyc.Syntax.Les
 					WS();
 					var list = ExprList(ref separator);
 					var end = MatchCloser(']');
-					// line 155
+					// line 163
 					result = F.Call(S.Array, list, start, end, start, start + 1, NodeStyle.Expression);
 				}
 				break;
@@ -504,11 +522,11 @@ namespace Loyc.Syntax.Les
 				{
 					Skip();
 					WS();
-					// line 158
-					var saveParens = !isAttribute && LA0 != '@';
+					// line 166
+					var saveParens = !compact && LA0 != '@';
 					var list = ExprList(ref separator);
 					var end = MatchCloser(')');
-					// line 162
+					// line 170
 					if ((separator != '\0' || list.Count != 1)) {
 						result = F.Call(S.Tuple, list, start, end, start, start + 1);
 					} else {
@@ -520,7 +538,7 @@ namespace Loyc.Syntax.Les
 				if (la0 == '#' || la0 >= 'A' && la0 <= 'Z' || la0 >= '_' && la0 <= 'z')
 					result = IdOrCustomLiteral();
 				else {
-					// line 170
+					// line 178
 					result = MissingExpr(start, "Expected an identifier, literal or bracketed expression");
 				}
 				break;
@@ -540,7 +558,7 @@ namespace Loyc.Syntax.Les
 		private void IdContChar()
 		{
 			int la0;
-			// Line 180: ( IdStartChar | [0-9] | ['] &!{LA($LI) == '\'' && LA($LI + 1) == '\''} )
+			// Line 188: ( IdStartChar | [0-9] | ['] &!{LA($LI) == '\'' && LA($LI + 1) == '\''} )
 			la0 = LA0;
 			if (IdStartChar_set0.Contains(la0))
 				IdStartChar();
@@ -556,7 +574,7 @@ namespace Loyc.Syntax.Les
 		{
 			int la0;
 			IdStartChar();
-			// Line 182: (IdContChar)*
+			// Line 190: (IdContChar)*
 			for (;;) {
 				la0 = LA0;
 				if (TopExpr_set2.Contains(la0))
@@ -576,26 +594,26 @@ namespace Loyc.Syntax.Les
 		{
 			int la0;
 			var start = InputPosition;
-			// line 187
+			// line 195
 			UString idText;
 			var isBackquoted = LA0 == '`';
-			// Line 189: (BQString | NormalId)
+			// Line 197: (BQString | NormalId)
 			la0 = LA0;
 			if (la0 == '`')
 				idText = BQString();
 			else {
 				NormalId();
-				// line 190
+				// line 198
 				idText = Text(start);
 			}
-			// Line 192: (DQString / {..})
+			// Line 200: (DQString / {..})
 			la0 = LA0;
 			if (la0 == '"') {
 				var value = DQString();
-				// line 193
+				// line 201
 				return Literal(start, GetTypeMarkerSymbol(idText, false), value);
 			} else
-				// line 194
+				// line 202
 				return IdOrNamedLiteral(idText, start, isBackquoted);
 		}
 
@@ -603,7 +621,7 @@ namespace Loyc.Syntax.Les
 		{
 			int la0;
 			MatchRange('0', '9');
-			// Line 198: ([0-9])*
+			// Line 206: ([0-9])*
 			for (;;) {
 				la0 = LA0;
 				if (la0 >= '0' && la0 <= '9')
@@ -618,7 +636,7 @@ namespace Loyc.Syntax.Les
 			int la0, la1, la2;
 			var start = InputPosition;
 			DecDigits();
-			// Line 202: greedy([.] DecDigits)?
+			// Line 210: greedy([.] DecDigits)?
 			la0 = LA0;
 			if (la0 == '.') {
 				la1 = LA(1);
@@ -627,7 +645,7 @@ namespace Loyc.Syntax.Les
 					DecDigits();
 				}
 			}
-			// Line 203: greedy([Ee] ([+\-])? DecDigits)?
+			// Line 211: greedy([Ee] ([+\-])? DecDigits)?
 			do {
 				la0 = LA0;
 				if (la0 == 'E' || la0 == 'e') {
@@ -643,7 +661,7 @@ namespace Loyc.Syntax.Les
 			match1:
 				{
 					Skip();
-					// Line 203: ([+\-])?
+					// Line 211: ([+\-])?
 					la0 = LA0;
 					if (la0 == '+' || la0 == '-')
 						Skip();
@@ -651,19 +669,19 @@ namespace Loyc.Syntax.Les
 				}
 			} while (false);
 			var number = Text(start);
-			// line 205
+			// line 213
 			var typeMarker = GetTypeMarkerSymbol(UString.Empty, true);
-			// Line 206: greedy(NormalId)?
+			// Line 214: greedy(NormalId)?
 			la0 = LA0;
 			if (IdStartChar_set0.Contains(la0)) {
 				var suffixStart = InputPosition;
 				NormalId();
-				// line 208
+				// line 216
 				CheckNumberSuffix(start, suffixStart);
-				// line 209
+				// line 217
 				typeMarker = GetTypeMarkerSymbol(Text(suffixStart), true);
 			}
-			// line 211
+			// line 219
 			return Literal(start, typeMarker, number);
 		}
 
@@ -674,7 +692,7 @@ namespace Loyc.Syntax.Les
 			var start = InputPosition;
 			var hasEscapes = false;
 			Match('"');
-			// Line 219: ( [\\] [^\$\n\r] | &(([\r] ([\n])? | [\n]) ([\t ])* ["]) Newline ([\t ])* ["] | [^\$\n\r"\\] )*
+			// Line 227: ( [\\] [^\$\n\r] | &(([\r] ([\n])? | [\n]) ([\t ])* ["]) Newline ([\t ])* ["] | [^\$\n\r"\\] )*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '\\') {
@@ -682,7 +700,7 @@ namespace Loyc.Syntax.Les
 					if (!(la1 == -1 || la1 == '\n' || la1 == '\r')) {
 						Skip();
 						Skip();
-						// line 219
+						// line 227
 						hasEscapes = true;
 					} else
 						break;
@@ -714,7 +732,7 @@ namespace Loyc.Syntax.Les
 			match2:
 				{
 					Newline();
-					// Line 222: ([\t ])*
+					// Line 230: ([\t ])*
 					for (;;) {
 						la0 = LA0;
 						if (la0 == '\t' || la0 == ' ')
@@ -723,19 +741,19 @@ namespace Loyc.Syntax.Les
 							break;
 					}
 					Match('"');
-					// line 222
+					// line 230
 					hasEscapes = true;
 				}
 			}
 		stop:;
-			// Line 225: (["] / {..})
+			// Line 233: (["] / {..})
 			la0 = LA0;
 			if (la0 == '"')
 				Skip();
 			else
-				// line 225
+				// line 233
 				hasEscapes = true;
-			// line 226
+			// line 234
 			return GetUnescapedString(start, hasEscapes);
 		}
 
@@ -747,7 +765,7 @@ namespace Loyc.Syntax.Les
 			Match('\'');
 			Match('\'');
 			Match('\'');
-			// Line 232: greedy( Newline / ['] &!{LA($LI) == '\'' && LA($LI + 1) == '\''} / [^\$\n\r'] )*
+			// Line 240: greedy( Newline / ['] &!{LA($LI) == '\'' && LA($LI + 1) == '\''} / [^\$\n\r'] )*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '\n' || la0 == '\r')
@@ -763,7 +781,7 @@ namespace Loyc.Syntax.Les
 					break;
 			}
 			var value = Text(start + 3);
-			// Line 236: greedy(['] ['] ['])?
+			// Line 244: greedy(['] ['] ['])?
 			la0 = LA0;
 			if (la0 == '\'') {
 				la1 = LA(1);
@@ -776,9 +794,9 @@ namespace Loyc.Syntax.Les
 					}
 				}
 			}
-			// line 237
+			// line 245
 			Error(start - InputPosition, "Triple-quoted strings are not supported in BLES");
-			// line 238
+			// line 246
 			return Literal(start, GSymbol.Empty, value);
 		}
 
@@ -788,12 +806,12 @@ namespace Loyc.Syntax.Les
 			var start = InputPosition;
 			var hasEscapes = false;
 			Match('\'');
-			// Line 244: ( [\\] [^\$\n\r] ([^\$\n\r'])* / (55296..56319) greedy((56320..57343))? / [^\$\n\r'\\] )
+			// Line 252: ( [\\] [^\$\n\r] ([^\$\n\r'])* / (55296..56319) greedy((56320..57343))? / [^\$\n\r'\\] )
 			la0 = LA0;
 			if (la0 == '\\') {
 				Skip();
 				MatchExcept('\n', '\r');
-				// Line 244: ([^\$\n\r'])*
+				// Line 252: ([^\$\n\r'])*
 				for (;;) {
 					la0 = LA0;
 					if (!(la0 == -1 || la0 == '\n' || la0 == '\r' || la0 == '\''))
@@ -801,18 +819,18 @@ namespace Loyc.Syntax.Les
 					else
 						break;
 				}
-				// line 244
+				// line 252
 				hasEscapes = true;
 			} else if (la0 >= 55296 && la0 <= 56319) {
 				Skip();
-				// Line 245: greedy((56320..57343))?
+				// Line 253: greedy((56320..57343))?
 				la0 = LA0;
 				if (la0 >= 56320 && la0 <= 57343)
 					Skip();
 			} else
 				MatchExcept('\n', '\r', '\'', '\\');
 			Match('\'');
-			// line 249
+			// line 257
 			return Literal(start, _c, GetUnescapedString(start, hasEscapes));
 		}
 
@@ -823,7 +841,7 @@ namespace Loyc.Syntax.Les
 			var start = InputPosition;
 			var hasEscapes = false;
 			Match('`');
-			// Line 255: ([\\] [^\$\n\r] | [^\$\n\r\\`])*
+			// Line 263: ([\\] [^\$\n\r] | [^\$\n\r\\`])*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '\\') {
@@ -831,7 +849,7 @@ namespace Loyc.Syntax.Les
 					if (!(la1 == -1 || la1 == '\n' || la1 == '\r')) {
 						Skip();
 						Skip();
-						// line 255
+						// line 263
 						hasEscapes = true;
 					} else
 						break;
@@ -840,14 +858,14 @@ namespace Loyc.Syntax.Les
 				else
 					break;
 			}
-			// Line 256: ([`] / {..})
+			// Line 264: ([`] / {..})
 			la0 = LA0;
 			if (la0 == '`')
 				Skip();
 			else
-				// line 256
+				// line 264
 				hasEscapes = true;
-			// line 257
+			// line 265
 			return GetUnescapedString(start, hasEscapes);
 		}
 		
@@ -863,7 +881,7 @@ namespace Loyc.Syntax.Les
 		void Operator()
 		{
 			int la0;
-			// Line 266: (([$])? ([:] &([\-] [0-9]) / OpChar (OpChar)*) / [$])
+			// Line 274: (([$])? ([:] &([\-] [0-9]) / OpChar (OpChar)*) / [$])
 			do {
 				la0 = LA0;
 				if (la0 == '$') {
@@ -882,11 +900,11 @@ namespace Loyc.Syntax.Les
 				break;
 			match1:
 				{
-					// Line 266: ([$])?
+					// Line 274: ([$])?
 					la0 = LA0;
 					if (la0 == '$')
 						Skip();
-					// Line 266: ([:] &([\-] [0-9]) / OpChar (OpChar)*)
+					// Line 274: ([:] &([\-] [0-9]) / OpChar (OpChar)*)
 					do {
 						la0 = LA0;
 						if (la0 == ':') {
@@ -900,7 +918,7 @@ namespace Loyc.Syntax.Les
 					matchOpChar:
 						{
 							OpChar();
-							// Line 266: (OpChar)*
+							// Line 274: (OpChar)*
 							for (;;) {
 								switch (LA0) {
 								case '!': case '%': case '&': case '*':
@@ -927,17 +945,17 @@ namespace Loyc.Syntax.Les
 		private bool DQString_Test0()
 		{
 			int la0;
-			// Line 221: ([\r] ([\n])? | [\n])
+			// Line 229: ([\r] ([\n])? | [\n])
 			la0 = LA0;
 			if (la0 == '\r') {
 				Skip();
-				// Line 221: ([\n])?
+				// Line 229: ([\n])?
 				la0 = LA0;
 				if (la0 == '\n')
 					Skip();
 			} else if (!TryMatch('\n'))
 				return false;
-			// Line 221: ([\t ])*
+			// Line 229: ([\t ])*
 			for (;;) {
 				la0 = LA0;
 				if (la0 == '\t' || la0 == ' ')

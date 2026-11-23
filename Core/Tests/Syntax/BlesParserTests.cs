@@ -229,10 +229,16 @@ namespace Loyc.Syntax.Les
 			// Attributes on a subexpression need parentheses
 			Test("x: (@a y)", Colon(x, y.PlusAttr(a)));
 			Test(1, "@ a x", x.PlusAttr(a));
-			// LESv3 would treat `Foo(x)` as the attribute, so BLES rejects these
-			Test(1, "@Foo(x)", F.InParens(x).PlusAttrBefore(Foo));
-			Test(1, "@Foo[x]", Array(x).PlusAttr(Foo));
-			Test(2, "@Foo(x) y");
+			// As in LESv3, an attribute is an expression without spaces (except inside brackets)
+			Test("@Foo(x) y", y.PlusAttr(F.Call(Foo, x)));
+			Test("@Foo[x] y", y.PlusAttr(F.Call(S.IndexBracks, Foo, x)));
+			Test("@Foo.x(1, (2))(y) a", a.PlusAttr(F.Call(F.Call(F.Dot(Foo, x), one, F.InParens(two)), y)));
+			Test("@a.b x", x.PlusAttr(F.Dot(a, b)));
+			Test("@a:b x", x.PlusAttr(Colon(a, b)));
+			Test("@-a x", x.PlusAttr(F.Call(S._Negate, a)));
+			Test("@(a).b x", x.PlusAttr(F.Dot(a, b))); // no %inParens in an attribute
+			Test("@Foo (x)", F.InParens(x).PlusAttrBefore(Foo));
+			Test(1, "@- a x", x.PlusAttr(F.Call(S._Negate, a)));
 			Test(1, "@a`b`", F.Id("b").PlusAttr(a));
 		}
 
@@ -286,6 +292,7 @@ namespace Loyc.Syntax.Les
 				"[@.x [1, 2], @@x]", "`foo bar`", "`true`", "re\"x\"", "`m`\"x\"",
 				"5L", "123px", "1.5f", "'x'", "`'+`(a, b)", "x'", "#if", "{a; b}", "1bytes", "1_x",
 				@"""\x80""", @"""\uD83D\uDCA9""", @"""\uDCA9""", "@[a]x", "@(a)x",
+				"@Foo(x) y", "@Foo[x] y", "@Foo.x(1, (2))(y) a", "@a.b x", "@a:b x", "@-a x", "@(a).b x", "@a@b x",
 			};
 			foreach (string input in inputs) {
 				var msgs = new MessageHolder();

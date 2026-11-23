@@ -17,6 +17,7 @@ namespace Loyc.Syntax.Les
 		protected ILiteralParser _literalParser;
 		protected Les3PrecedenceMap _precMap = Les3PrecedenceMap.Default;
 		Dictionary<UString, LNode>? _sharedTrees; // trees defined with @.treeDef
+		int _whitespaceEnd = -1; // index where the most recent whitespace (or comment) ended
 
 		static readonly Symbol _c = (Symbol)"c";
 
@@ -101,9 +102,8 @@ namespace Loyc.Syntax.Les
 			return node.IsId && (IsOpChar(c) || c == '$');
 		}
 
-		// In LESv3, an attribute is an expression without spaces, so a call, indexer or operator
-		// directly after `@attr` would be part of the attribute (see Les3Parser.Expr).
-		static bool ContinuesAttributeInLes3(int c) => c == '(' || c == '[' || c == '`' || IsOpChar(c);
+		// Checks whether the next character directly follows the previous element (no whitespace)
+		bool IsConjoined() => _whitespaceEnd != InputPosition;
 
 		void CheckSeparator(ref char separator, char sep, int sepIndex)
 		{

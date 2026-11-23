@@ -33,10 +33,12 @@ namespace Loyc.Syntax.Les
 
 		// As in LESv3, `\\` ends a single-line comment early
 		@[public] rule WS @{
+			{start := InputPosition;}
 			greedy
 			(	' ' | '\t' | Newline
 			|	"//" greedy( ~('\\'|'\r'|'\n') | '\\' &!{@[Hoist] LA($LI) == '\\'} )* ("\\\\")?
 			)*
+			{if (InputPosition != start) { _whitespaceEnd = InputPosition; };}
 		};
 
 		// Expression lists ------------------------------------------------------
@@ -75,26 +77,30 @@ namespace Loyc.Syntax.Les
 			}
 		};
 
+		// As in LESv3, an attribute is an expression without spaces (except inside brackets)
 		rule Attribute::LNode @{
 			{start := InputPosition;}
 			WS {if (InputPosition != start) { Error(start - InputPosition, "Expected an attribute immediately after '@'"); };}
-			result:Particle(@true)
-			{if (InputPosition == result.Range.EndIndex && ContinuesAttributeInLes3(LA0)) {
-				Error(0, "An attribute must be an identifier, literal or bracketed expression. If the attribute has arguments, put parentheses around it, as in @(Foo(x))");
+			result:Expr(Precedence.MinValue, @true)
+			{if (IsConjoined() && LA0 == '`') {
+				Error(0, "BLES does not support a suffix unit (backquoted identifier) after an attribute");
 			};}
 		};
 
 		// Normal expressions ----------------------------------------------------
 
-		// An expression with prefix operators, calls, indexers and/or infix operators
-		@[LL(1)] rule Expr(context::Precedence)::LNode @{
+		// An expression with prefix operators, calls, indexers and/or infix operators. In
+		// compact mode (used for attributes), the expression ends at the first space.
+		@[LL(1)] rule Expr(context::Precedence, compact::bool = @false)::LNode @{
 			{prec::Precedence;}
-			e:PrefixExpr
+			e:PrefixExpr(compact)
 			greedy
 			[	// Method_calls(with arguments) and indexers[with indexes]
+				&{@[Local] !compact || IsConjoined()}
 				&{@[Local] context.CanParse(P.Primary)}
 				e=FinishPrimaryExpr(e)
 			|	// Infix operator
+				&{@[Local] !compact || IsConjoined()}
 				&{@[Local] context.CanParse(prec = InfixPrecedenceOf(PeekOperator()))}
 				{opStart := InputPosition;}
 				Operator
@@ -102,7 +108,7 @@ namespace Loyc.Syntax.Les
 				{opRange := (new IndexRange(opStart, InputPosition - opStart));}
 				{CheckInfixOperator(op, opRange);}
 				WS
-				rhs:=Expr(prec)
+				rhs:=Expr(prec, compact)
 				{e = F.CallInfixOp(e, op, opRange, rhs);}
 			]*
 			{return e;}
@@ -123,7 +129,7 @@ namespace Loyc.Syntax.Les
 			)
 		};
 
-		rule PrefixExpr::LNode @{
+		rule PrefixExpr(compact::bool)::LNode @{
 			(	{opStart := InputPosition;}
 				Operator
 				{op := OperatorName(opStart);}
@@ -131,15 +137,17 @@ namespace Loyc.Syntax.Les
 				WS
 				// An operator by itself, as in `[+]`, is an identifier
 				{if (IsListEnd(LA0)) { return BareOperator(op, opRange); };}
-				e:Expr(PrefixPrecedenceOf(op, opRange))
+				{if (compact && !IsConjoined()) { Error(0, "In an attribute, a prefix operator must be attached to its operand"); };}
+				e:Expr(PrefixPrecedenceOf(op, opRange), compact)
 				{$result = F.CallPrefixOp(op, opRange, e);}
-			|	result:Particle
+			|	result:Particle(compact)
 			)
 		};
 
 		// A Particle is an identifier, literal, back-reference, or bracketed expression
-		// list. It is followed by optional whitespace.
-		rule Particle(isAttribute::bool = @false)::LNode @{
+		// list. It is followed by optional whitespace. As in LESv3, parentheses are not
+		// recorded (with %inParens) in compact mode.
+		rule Particle(compact::bool)::LNode @{
 			{start := InputPosition;}
 			{var separator = '\0';}
 			(	result:IdOrCustomLiteral
@@ -155,7 +163,7 @@ namespace Loyc.Syntax.Les
 				{$result = F.Call(S.Array, list, start, end, start, start + 1, NodeStyle.Expression);}
 			|	// (parens) - possibly a tuple
 				'(' WS
-				{var saveParens = !isAttribute && LA0 != '@';}
+				{var saveParens = !compact && LA0 != '@';}
 				list:=ExprList(ref separator)
 				{end := MatchCloser(')');}
 				{
