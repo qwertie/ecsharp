@@ -127,12 +127,6 @@
       <DependentUpon>Les2ParserGrammar.les</DependentUpon>
     </Compile>
     <Compile Include="LES\BlesLanguageService.cs" />
-    <Compile Include="LES\BlesLexer.cs" />
-    <Compile Include="LES\BlesLexerGrammar.out.cs">
-      <AutoGen>True</AutoGen>
-      <DesignTime>True</DesignTime>
-      <DependentUpon>BlesLexerGrammar.les</DependentUpon>
-    </Compile>
     <Compile Include="LES\BlesParser.cs" />
     <Compile Include="LES\BlesParserGrammar.out.cs">
       <AutoGen>True</AutoGen>
@@ -281,10 +275,6 @@
     <None Include="LES\Les3Lexer.ecs">
       <Generator>LeMP</Generator>
       <LastGenOutput>Les3Lexer.out.cs</LastGenOutput>
-    </None>
-    <None Include="LES\BlesLexerGrammar.les">
-      <Generator>LLLPG</Generator>
-      <LastGenOutput>BlesLexerGrammar.out.cs</LastGenOutput>
     </None>
     <None Include="LES\BlesParserGrammar.les">
       <Generator>LLLPG</Generator>

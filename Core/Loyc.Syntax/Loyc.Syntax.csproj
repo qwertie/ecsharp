@@ -67,19 +67,10 @@
       <LastGenOutput>Les3Parser.out.cs</LastGenOutput>
     </None>
 
-    <None Update="LES\BlesLexerGrammar.les">
-      <Generator>LLLPG</Generator>
-      <LastGenOutput>BlesLexerGrammar.out.cs</LastGenOutput>
-    </None>
     <None Update="LES\BlesParserGrammar.les">
       <Generator>LLLPG</Generator>
       <LastGenOutput>BlesParserGrammar.out.cs</LastGenOutput>
     </None>
-    <Compile Update="LES\BlesLexerGrammar.out.cs">
-      <AutoGen>True</AutoGen>
-      <DesignTime>True</DesignTime>
-      <DependentUpon>BlesLexerGrammar.les</DependentUpon>
-    </Compile>
     <Compile Update="LES\BlesParserGrammar.out.cs">
       <AutoGen>True</AutoGen>
       <DesignTime>True</DesignTime>

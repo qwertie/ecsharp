@@ -83,7 +83,11 @@ namespace Loyc.Syntax.Les
 			// LESv3 supports hex, binary and digit separators; BLES rejects them
 			Test(1, "0x1F");
 			Test(1, "0B101");
-			Test(1, "0bytes");
+			Test(1, "0xa");
+			// `0x` or `0b` that is not followed by a hex/binary digit is a type marker
+			Test("0bytes", F.Literal((UString)"0", (Symbol)"_bytes"));
+			Test("0b2", F.Literal((UString)"0", (Symbol)"_b2"));
+			Test("0xgood", F.Literal((UString)"0", (Symbol)"_xgood"));
 			Test(1, "1_000");
 			Test(1, "1.5e1_0");
 			Test(1, "1.", F.Dot(one, F.Missing));
@@ -191,6 +195,10 @@ namespace Loyc.Syntax.Les
 		public void ParensAndTuples()
 		{
 			Test("(x)", F.InParens(x));
+			// An operator in parentheses is not marked %inParens, so it can be called
+			Test("(+)", F.Id(S.Add));
+			Test("(+)(y.z, 1)", F.Call(S.Add, F.Dot(y, F.Id("z")), one));
+			Test("(`'+`)", F.InParens(F.Id(S.Add)));
 			Test("((x))", F.InParens(F.InParens(x)));
 			Test("()", F.Tuple());
 			Test("(x;)", F.Tuple(x));
@@ -258,10 +266,10 @@ namespace Loyc.Syntax.Les
 			// As in LESv3, `\\` ends a single-line comment
 			Test(@"[1, // comment \\ 2]", Array(one, two));
 			Test("[1, // a\\b\n 2]", Array(one, two));
-			// Comments become trivia if requested
+			// BlesParser doesn't preserve comments (BlesLanguageService.CanPreserveComments is false)
 			var results = Parse("// comment\nx", 0, preserveComments: true);
 			AreEqual(1, results.Count);
-			IsTrue(results[0].Attrs.Any(attr => attr.Name == S.TriviaSLComment));
+			AreEqual(x, results[0]);
 		}
 
 		[Test]

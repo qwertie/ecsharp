@@ -9,7 +9,6 @@ import Loyc.Syntax.Lexing;
 
 namespace Loyc.Syntax.Les
 {
-	using TT = TokenType;
 	using S = CodeSymbols;
 	using P = LesPrecedence;
 
@@ -17,31 +16,40 @@ namespace Loyc.Syntax.Les
 	// 86xx=nullability (the generated code is not annotated)
 	#rawText("#pragma warning disable 162, 642, 8600, 8602, 8603, 8604, 8625");
 
-	// Parser for BLES (Basic LES). BLES has the same operator precedence rules as LESv3,
-	// but its only infix operators are `.`, `::`, `:` and `?`.
+	// Parser for BLES (Basic LES). There is no lexer: the parser reads characters and
+	// produces Loyc trees directly. Each rule that matches a lexical element (identifier,
+	// literal, operator, bracket or separator) also skips whitespace after it. BLES has
+	// the same operator precedence rules as LESv3, but its only infix operators are `.`,
+	// `::`, `:` and `?`.
 	@[public, partial] class BlesParser
 	{
-		@[FullLLk, LL(2), AddCsLineDirectives(@false), PrematchByDefault]
-		LLLPG (parser(laType(TT), matchType(int), terminalType(Token), allowSwitch(@true)));
+		@[FullLLk, AddCsLineDirectives(@false)]
+		LLLPG lexer;
 
-		alias("@" = TT.At);
-		alias(";" = TT.Semicolon);
-		alias("," = TT.Comma);
-		alias("(" = TT.LParen);
-		alias(")" = TT.RParen);
-		alias("[" = TT.LBrack);
-		alias("]" = TT.RBrack);
-		alias("{" = TT.LBrace);
-		alias("}" = TT.RBrace);
+		// Whitespace & comments -------------------------------------------------
+
+		// Implemented by BaseLexer
+		@[extern] token Newline() @{ '\r'+ '\n'? | '\n' };
+
+		// As in LESv3, `\\` ends a single-line comment early
+		@[public] rule WS @{
+			greedy
+			(	' ' | '\t' | Newline
+			|	"//" greedy( ~('\\'|'\r'|'\n') | '\\' &!{@[Hoist] LA($LI) == '\\'} )* ("\\\\")?
+			)*
+		};
+
+		// Expression lists ------------------------------------------------------
 
 		// A sequence of expressions separated by commas OR semicolons. `separator` is set
 		// to the separator that was used, if any. A trailing ';' is allowed, but not ','.
-		@[public] rule ExprList(ref separator::TokenType, list::LNodeList = default(LNodeList))::LNodeList @{
-			(	list+=TopExpr
-				[	sep:(","|";")
-					{CheckSeparator(ref separator, sep);}
+		@[public, LL(1)] rule ExprList(ref separator::char, list::LNodeList = default(LNodeList))::LNodeList @{
+			greedy(	list+=TopExpr
+				greedy[	{sepIndex := InputPosition; sep := LA0 -> char;}
+					(','|';') WS
+					{CheckSeparator(ref separator, sep, sepIndex);}
 					(	list+=TopExpr
-					/	{CheckForMissingItem(sep);}
+					/	{CheckForMissingItem(sep, sepIndex);}
 					)
 				]*
 			)?
@@ -49,30 +57,34 @@ namespace Loyc.Syntax.Les
 		};
 
 		// An expression with optional `@.treeDef` and `@attributes`
-		@[LL(1)] rule TopExpr::LNode @{
+		rule TopExpr::LNode @{
 			{var attrs = LNodeList.Empty;}
-			treeDef:TT.TreeDef?
-			{var startIndex = LT0.StartIndex;}
-			[	"@" attrs+=Attribute ]*
+			{var treeId = default(UString);}
+			greedy(	"@." {treeStart := InputPosition;} greedy(IdContChar)+ {treeId = Text(treeStart);} WS )?
+			{var startIndex = InputPosition;}
+			greedy[	'@' &!{@[Hoist] LA($LI) == '@'} attrs+=Attribute ]*
 			e:Expr(Precedence.MinValue)
 			{
 				if (!attrs.IsEmpty) {
 					e = e.PlusAttrsBefore(attrs).WithRange(startIndex, e.Range.EndIndex);
 				};
-				if (treeDef.Type() == TT.TreeDef) {
-					AddSharedTree(treeDef, e);
+				if (!treeId.IsNull) {
+					AddSharedTree(treeId, e);
 				};
 				return e;
 			}
 		};
 
 		rule Attribute::LNode @{
-			{if (!IsConjoinedToken(0)) { Error(0, "Expected an attribute immediately after '@'"); };}
+			{start := InputPosition;}
+			WS {if (InputPosition != start) { Error(start - InputPosition, "Expected an attribute immediately after '@'"); };}
 			result:Particle(@true)
-			{if (IsConjoinedToken(0) && ContinuesAttributeInLes3(LA0 -> TT)) {
+			{if (InputPosition == result.Range.EndIndex && ContinuesAttributeInLes3(LA0)) {
 				Error(0, "An attribute must be an identifier, literal or bracketed expression. If the attribute has arguments, put parentheses around it, as in @(Foo(x))");
 			};}
 		};
+
+		// Normal expressions ----------------------------------------------------
 
 		// An expression with prefix operators, calls, indexers and/or infix operators
 		@[LL(1)] rule Expr(context::Precedence)::LNode @{
@@ -83,66 +95,175 @@ namespace Loyc.Syntax.Les
 				&{@[Local] context.CanParse(P.Primary)}
 				e=FinishPrimaryExpr(e)
 			|	// Infix operator
-				&{@[Local] context.CanParse(prec = InfixPrecedenceOf(LT($LI)))}
-				op:(TT.Dot|TT.NormalOp|TT.Colon|TT.Assignment)
-				{CheckInfixOperator(op);}
+				&{@[Local] context.CanParse(prec = InfixPrecedenceOf(PeekOperator()))}
+				{opStart := InputPosition;}
+				Operator
+				{op := OperatorName(opStart);}
+				{opRange := (new IndexRange(opStart, InputPosition - opStart));}
+				{CheckInfixOperator(op, opRange);}
+				WS
 				rhs:=Expr(prec)
-				{e = F.CallInfixOp(e, op, rhs);}
+				{e = F.CallInfixOp(e, op, opRange, rhs);}
 			]*
 			{return e;}
 		};
 
 		rule FinishPrimaryExpr(e::LNode)::LNode @{
-			{var separator = default(TT);}
+			{var separator = '\0';}
 			(	// call(function)
-				"(" args:=ExprList(ref separator) c:=")"
+				'(' WS args:=ExprList(ref separator) {end := MatchCloser(')');}
 				{
-					$result = MarkCall(F.CallPrefix(e, args, c));
-					if (separator == TT.Semicolon) { $result.Style |= NodeStyle.Alternate; };
+					$result = MarkCall(F.CallPrefix(e, args, new IndexRange(end - 1, 1)));
+					if (separator == ';') { $result.Style |= NodeStyle.Alternate; };
 				}
 			|	// Indexer / square brackets
-				lb:="[" args:=ExprList(ref separator, (new LNodeList(e))) rb:="]"
-				{$result = F.Call(S.IndexBracks, args, e.Range.StartIndex, rb.EndIndex, lb.StartIndex, rb.EndIndex, NodeStyle.Operator);}
+				{lb := InputPosition;}
+				'[' WS args:=ExprList(ref separator, (new LNodeList(e))) {end := MatchCloser(']');}
+				{$result = F.Call(S.IndexBracks, args, e.Range.StartIndex, end, lb, lb + 1, NodeStyle.Operator);}
 			)
 		};
 
 		rule PrefixExpr::LNode @{
-			(	op:(TT.NormalOp|TT.Not|TT.Colon|TT.Assignment|TT.PrefixOp|TT.PreOrSufOp|TT.Dot)
+			(	{opStart := InputPosition;}
+				Operator
+				{op := OperatorName(opStart);}
+				{opRange := (new IndexRange(opStart, InputPosition - opStart));}
+				WS
 				// An operator by itself, as in `[+]`, is an identifier
-				{if (IsListEnd(LA0 -> TT)) { return BareOperator(op); };}
-				e:Expr(PrefixPrecedenceOf(op))
-				{$result = F.CallPrefixOp(op, e);}
+				{if (IsListEnd(LA0)) { return BareOperator(op, opRange); };}
+				e:Expr(PrefixPrecedenceOf(op, opRange))
+				{$result = F.CallPrefixOp(op, opRange, e);}
 			|	result:Particle
 			)
 		};
 
-		// A Particle is an identifier, literal, back-reference, or bracketed expression list
+		// A Particle is an identifier, literal, back-reference, or bracketed expression
+		// list. It is followed by optional whitespace.
 		rule Particle(isAttribute::bool = @false)::LNode @{
-			{var separator = default(TT);}
-			(	id:(TT.Id|TT.BQId)
-				{$result = F.Id(id);}
-			|	lit:TT.Literal
-				{$result = F.Literal(lit, _literalParser);}
-			|	backRef:TT.BackRef
-				{$result = GetSharedTree(backRef);}
-			|	o:"{" list:=ExprList(ref separator) c:"}"
-				{$result = F.CallBrackets(S.Braces, o, list, c, NodeStyle.StatementBlock);}
-			|	o:"[" list:=ExprList(ref separator) c:"]"
-				{$result = F.CallBrackets(S.Array, o, list, c, NodeStyle.Expression);}
+			{start := InputPosition;}
+			{var separator = '\0';}
+			(	result:IdOrCustomLiteral
+			|	result:Number
+			|	value:=DQString {$result = Literal(start, GSymbol.Empty, value);}
+			|	result:TQString
+			|	result:SQChar
+			|	"@@" {idStart := InputPosition;} greedy(IdContChar)+
+				{$result = GetSharedTree(Text(idStart), start);}
+			|	'{' WS list:=ExprList(ref separator) {end := MatchCloser('}');}
+				{$result = F.Call(S.Braces, list, start, end, start, start + 1, NodeStyle.StatementBlock);}
+			|	'[' WS list:=ExprList(ref separator) {end := MatchCloser(']');}
+				{$result = F.Call(S.Array, list, start, end, start, start + 1, NodeStyle.Expression);}
 			|	// (parens) - possibly a tuple
-				o:"(" {var saveParens = !isAttribute && (LA0 -> TT) != TT.At;}
+				'(' WS
+				{var saveParens = !isAttribute && LA0 != '@';}
 				list:=ExprList(ref separator)
-				c:")" {
-					if (separator != default(TT) || list.Count != 1) {
-						$result = F.CallBrackets(S.Tuple, o, list, c);
+				{end := MatchCloser(')');}
+				{
+					if (separator != '\0' || list.Count != 1) {
+						$result = F.Call(S.Tuple, list, start, end, start, start + 1);
 					} else {
-						$result = saveParens ? F.InParens(list[0], o.StartIndex, c.EndIndex) : list[0];
+						// (+) is not marked %inParens, so that (+)(a, b) means a + b
+						$result = saveParens && !IsBareOperator(list[0]) ? F.InParens(list[0], start, end) : list[0];
 					};
 				}
 			|	error {
-					$result = MissingExpr(LT0, "Expected an identifier, literal or bracketed expression");
+					$result = MissingExpr(start, "Expected an identifier, literal or bracketed expression");
 				}
 			)
+			WS
+		};
+
+		// Identifiers & literals ------------------------------------------------
+
+		@[private] token IdStartChar @{ '#'|'_'|'a'..'z'|'A'..'Z' };
+		@[private] token IdContChar @{
+			IdStartChar | '0'..'9' | '\'' &!{@[Hoist] LA($LI) == '\'' && LA($LI+1) == '\''}
+		};
+		@[private] token NormalId @{ IdStartChar IdContChar* };
+
+		// An identifier, or a custom literal like re"[0-9]+"
+		token IdOrCustomLiteral::LNode @{
+			{start := InputPosition;}
+			{idText::UString;}
+			{isBackquoted := LA0 == '`';}
+			(	idText=BQString
+			|	NormalId {idText = Text(start);}
+			)
+			(	value:=DQString
+				{return Literal(start, GetTypeMarkerSymbol(idText, @false), value);}
+			/	{return IdOrNamedLiteral(idText, start, isBackquoted);}
+			)
+		};
+
+		@[private] token DecDigits() @{ '0'..'9'+ };
+		@[k(3)] token Number::LNode @{
+			{start := InputPosition;}
+			DecDigits
+			greedy( '.' DecDigits )?
+			greedy( ('e'|'E') ('+'|'-')? DecDigits )?
+			{number := Text(start);}
+			{var typeMarker = GetTypeMarkerSymbol(UString.Empty, @true);}
+			greedy(	{suffixStart := InputPosition;}
+				NormalId
+				{CheckNumberSuffix(start, suffixStart);}
+				{typeMarker = GetTypeMarkerSymbol(Text(suffixStart), @true);}
+			)?
+			{return Literal(start, typeMarker, number);}
+		};
+
+		// Returns the string's value
+		token DQString::UString @{
+			{start := InputPosition;}
+			{hasEscapes := @false;}
+			'"'
+			[	'\\' ~('\r'|'\n') {hasEscapes = @true;}
+			|	// Line continuation
+				&(('\r' '\n'? | '\n') (' '|'\t')* '"')
+				Newline (' '|'\t')* '"' {hasEscapes = @true;}
+			|	~('"'|'\\'|'\r'|'\n')
+			]*
+			('"' / {hasEscapes = @true;}) // if the quote is missing, unescaping reports it
+			{return GetUnescapedString(start, hasEscapes);}
+		};
+		// Not supported, but recognized in order to report one error instead of several
+		@[k(3)] token TQString::LNode @{
+			{start := InputPosition;}
+			"'''"
+			greedy( Newline
+			      / '\'' &!{@[Hoist] LA($LI) == '\'' && LA($LI+1) == '\''}
+			      / ~('\''|'\r'|'\n') )*
+			{value := Text(start + 3);}
+			greedy("'''")?
+			{Error(start - InputPosition, "Triple-quoted strings are not supported in BLES");}
+			{return Literal(start, GSymbol.Empty, value);}
+		};
+		token SQChar::LNode @{
+			{start := InputPosition;}
+			{hasEscapes := @false;}
+			'\''
+			(	'\\' ~('\r'|'\n') ~('\r'|'\n'|'\'')* {hasEscapes = @true;}
+			/	0xD800..0xDBFF greedy(0xDC00..0xDFFF)? // surrogate pair
+			/	~('\''|'\\'|'\r'|'\n')
+			)
+			'\''
+			{return Literal(start, _c, GetUnescapedString(start, hasEscapes));}
+		};
+		// Returns the identifier's name
+		token BQString::UString @{
+			{start := InputPosition;}
+			{hasEscapes := @false;}
+			'`' ('\\' ~('\r'|'\n') {hasEscapes = @true;} | ~('`'|'\\'|'\r'|'\n'))*
+			('`' / {hasEscapes = @true;})
+			{return GetUnescapedString(start, hasEscapes);}
+		};
+
+		// Operators -------------------------------------------------------------
+
+		@[private] token OpChar @{
+			'~'|'!'|'%'|'^'|'&'|'*'|'-'|'+'|'='|'|'|'<'|'>'|'/'|'?'|':'|'.' };
+		// In JSON, "a":-1 means "a": -1 (unlike LESv3, which sees a `:-` operator)
+		@[k(3)] token Operator @{
+			'$'? ( ':' &('-' '0'..'9') / OpChar+ ) / '$'
 		};
 	};
 };
