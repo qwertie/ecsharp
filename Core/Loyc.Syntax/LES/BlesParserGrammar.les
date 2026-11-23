@@ -1,0 +1,148 @@
+#importMacros(LeMP.les2.to.ecs);
+#importMacros(LeMP.ecs);
+import System;
+import System.Collections.Generic;
+import Loyc;
+import Loyc.Collections;
+import Loyc.Syntax;
+import Loyc.Syntax.Lexing;
+
+namespace Loyc.Syntax.Les
+{
+	using TT = TokenType;
+	using S = CodeSymbols;
+	using P = LesPrecedence;
+
+	// 0162=Unreachable code detected; 0642=Possibly mistaken empty statement;
+	// 86xx=nullability (the generated code is not annotated)
+	#rawText("#pragma warning disable 162, 642, 8600, 8602, 8603, 8604, 8625");
+
+	// Parser for BLES (Basic LES). BLES has the same operator precedence rules as LESv3,
+	// but its only infix operators are `.`, `::`, `:` and `?`.
+	@[public, partial] class BlesParser
+	{
+		@[FullLLk, LL(2), AddCsLineDirectives(@false), PrematchByDefault]
+		LLLPG (parser(laType(TT), matchType(int), terminalType(Token), allowSwitch(@true)));
+
+		alias("@" = TT.At);
+		alias(";" = TT.Semicolon);
+		alias("," = TT.Comma);
+		alias("(" = TT.LParen);
+		alias(")" = TT.RParen);
+		alias("[" = TT.LBrack);
+		alias("]" = TT.RBrack);
+		alias("{" = TT.LBrace);
+		alias("}" = TT.RBrace);
+
+		// A sequence of expressions separated by commas OR semicolons. `separator` is set
+		// to the separator that was used, if any. A trailing ';' is allowed, but not ','.
+		@[public] rule ExprList(ref separator::TokenType, list::LNodeList = default(LNodeList))::LNodeList @{
+			(	list+=TopExpr
+				[	sep:(","|";")
+					{CheckSeparator(ref separator, sep);}
+					(	list+=TopExpr
+					/	{CheckForMissingItem(sep);}
+					)
+				]*
+			)?
+			{return list;}
+		};
+
+		// An expression with optional `@.treeDef` and `@attributes`
+		@[LL(1)] rule TopExpr::LNode @{
+			{var attrs = LNodeList.Empty;}
+			treeDef:TT.TreeDef?
+			{var startIndex = LT0.StartIndex;}
+			[	"@" attrs+=Attribute ]*
+			e:Expr(Precedence.MinValue)
+			{
+				if (!attrs.IsEmpty) {
+					e = e.PlusAttrsBefore(attrs).WithRange(startIndex, e.Range.EndIndex);
+				};
+				if (treeDef.Type() == TT.TreeDef) {
+					AddSharedTree(treeDef, e);
+				};
+				return e;
+			}
+		};
+
+		rule Attribute::LNode @{
+			{if (!IsConjoinedToken(0)) { Error(0, "Expected an attribute immediately after '@'"); };}
+			result:Particle(@true)
+			{if (IsConjoinedToken(0) && ContinuesAttributeInLes3(LA0 -> TT)) {
+				Error(0, "An attribute must be an identifier, literal or bracketed expression. If the attribute has arguments, put parentheses around it, as in @(Foo(x))");
+			};}
+		};
+
+		// An expression with prefix operators, calls, indexers and/or infix operators
+		@[LL(1)] rule Expr(context::Precedence)::LNode @{
+			{prec::Precedence;}
+			e:PrefixExpr
+			greedy
+			[	// Method_calls(with arguments) and indexers[with indexes]
+				&{@[Local] context.CanParse(P.Primary)}
+				e=FinishPrimaryExpr(e)
+			|	// Infix operator
+				&{@[Local] context.CanParse(prec = InfixPrecedenceOf(LT($LI)))}
+				op:(TT.Dot|TT.NormalOp|TT.Colon|TT.Assignment)
+				{CheckInfixOperator(op);}
+				rhs:=Expr(prec)
+				{e = F.CallInfixOp(e, op, rhs);}
+			]*
+			{return e;}
+		};
+
+		rule FinishPrimaryExpr(e::LNode)::LNode @{
+			{var separator = default(TT);}
+			(	// call(function)
+				"(" args:=ExprList(ref separator) c:=")"
+				{
+					$result = MarkCall(F.CallPrefix(e, args, c));
+					if (separator == TT.Semicolon) { $result.Style |= NodeStyle.Alternate; };
+				}
+			|	// Indexer / square brackets
+				lb:="[" args:=ExprList(ref separator, (new LNodeList(e))) rb:="]"
+				{$result = F.Call(S.IndexBracks, args, e.Range.StartIndex, rb.EndIndex, lb.StartIndex, rb.EndIndex, NodeStyle.Operator);}
+			)
+		};
+
+		rule PrefixExpr::LNode @{
+			(	op:(TT.NormalOp|TT.Not|TT.Colon|TT.Assignment|TT.PrefixOp|TT.PreOrSufOp|TT.Dot)
+				// An operator by itself, as in `[+]`, is an identifier
+				{if (IsListEnd(LA0 -> TT)) { return BareOperator(op); };}
+				e:Expr(PrefixPrecedenceOf(op))
+				{$result = F.CallPrefixOp(op, e);}
+			|	result:Particle
+			)
+		};
+
+		// A Particle is an identifier, literal, back-reference, or bracketed expression list
+		rule Particle(isAttribute::bool = @false)::LNode @{
+			{var separator = default(TT);}
+			(	id:(TT.Id|TT.BQId)
+				{$result = F.Id(id);}
+			|	lit:TT.Literal
+				{$result = F.Literal(lit, _literalParser);}
+			|	backRef:TT.BackRef
+				{$result = GetSharedTree(backRef);}
+			|	o:"{" list:=ExprList(ref separator) c:"}"
+				{$result = F.CallBrackets(S.Braces, o, list, c, NodeStyle.StatementBlock);}
+			|	o:"[" list:=ExprList(ref separator) c:"]"
+				{$result = F.CallBrackets(S.Array, o, list, c, NodeStyle.Expression);}
+			|	// (parens) - possibly a tuple
+				o:"(" {var saveParens = !isAttribute && (LA0 -> TT) != TT.At;}
+				list:=ExprList(ref separator)
+				c:")" {
+					if (separator != default(TT) || list.Count != 1) {
+						$result = F.CallBrackets(S.Tuple, o, list, c);
+					} else {
+						$result = saveParens ? F.InParens(list[0], o.StartIndex, c.EndIndex) : list[0];
+					};
+				}
+			|	error {
+					$result = MissingExpr(LT0, "Expected an identifier, literal or bracketed expression");
+				}
+			)
+		};
+	};
+};

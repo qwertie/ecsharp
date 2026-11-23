@@ -132,6 +132,7 @@ namespace Loyc.Syntax
 			_registeredLanguages = Map<string, IParsingService>.Empty;
 			Register(Les2LanguageService.Value);
 			Register(Les3LanguageService.Value);
+			Register(BlesLanguageService.Value);
 			return _registeredLanguages;
 		}
 

@@ -1,0 +1,170 @@
+#importMacros(LeMP.les2.to.ecs);
+#importMacros(LeMP.ecs);
+#useSymbols;
+import System;
+import System.Collections.Generic;
+import System.Diagnostics;
+import Loyc;
+import Loyc.Syntax;
+import Loyc.Syntax.Lexing;
+
+namespace Loyc.Syntax.Les
+{
+	using TT = TokenType;
+	using S = CodeSymbols;
+
+	// 0162=Unreachable code detected; 0642=Possibly mistaken empty statement;
+	// 86xx=nullability (the generated code is not annotated)
+	#rawText("#pragma warning disable 162, 642, 8600, 8602, 8603, 8604, 8625");
+
+	// Lexer for BLES (Basic LES): JSON plus attributes, calls, prefix operators and
+	// literals with type markers. The tokens are a subset of LESv3 tokens, except that
+	// newlines are always whitespace, strings can use the JSON escape \/, and a string
+	// can continue on the next line (a newline, spaces/tabs and '"' are skipped).
+	@[public, partial] class BlesLexer
+	{
+		@[FullLLk, AddCsLineDirectives(@false)]
+		LLLPG lexer;
+
+		// Whitespace & comments -------------------------------------------------
+
+		@[extern] token Spaces() @{ (' '|'\t')* };
+
+		// Implemented by BaseLexer
+		@[extern] token Newline() @{ '\r'+ '\n'? | '\n' };
+		// As in LESv3, `\\` ends a single-line comment early
+		@[private] token SLComment @{
+			"//" greedy( ~('\\'|'\r'|'\n') | '\\' &!{@[Hoist] LA($LI) == '\\'} )* ("\\\\")?
+			{_value = WhitespaceTag.Value;}
+		};
+
+		// Numbers ---------------------------------------------------------------
+
+		@[private] token DecDigits() @{ '0'..'9'+ };
+		@[k(3), private] token Number() @{
+			DecDigits
+			greedy( '.' DecDigits )?
+			greedy( ('e'|'E') ('+'|'-')? DecDigits )?
+			{ _textValue = Text(); }
+			(	{ suffixStart: int = InputPosition; }
+				NormalId
+				{ CheckNumberSuffix(suffixStart); }
+				{ _value = GetTypeMarkerSymbol(Text(suffixStart), @true); }
+			/	{ _value = GetTypeMarkerSymbol(UString.Empty, @true); }
+			)
+		};
+
+		// Strings ---------------------------------------------------------------
+
+		@[private] token DQString @{
+			{_hasEscapes = @false;}
+			'"'
+			[	'\\' ~('\r'|'\n') {_hasEscapes = @true;}
+			|	// Line continuation
+				&(('\r' '\n'? | '\n') (' '|'\t')* '"')
+				Newline (' '|'\t')* '"' {_hasEscapes = @true;}
+			|	~('"'|'\\'|'\r'|'\n')
+			]*
+			('"' / {_hasEscapes = @true;}) // if the quote is missing, unescaping reports it
+			{_textValue = GetUnescapedString(_hasEscapes);}
+			{_value = GSymbol.Empty;}
+		};
+		// Not supported, but recognized in order to report one error instead of several
+		@[k(3), private] token TQString @{
+			"'''"
+			greedy( Newline
+			      / '\'' &!{@[Hoist] LA($LI) == '\'' && LA($LI+1) == '\''}
+			      / ~('\''|'\r'|'\n') )*
+			{_textValue = CharSource.Slice(_startPosition + 3, InputPosition - _startPosition - 3).ToString();}
+			greedy("'''")?
+			{Error(_startPosition - InputPosition, "Triple-quoted strings are not supported in BLES");}
+			{_value = GSymbol.Empty;}
+		};
+		@[private] token SQChar @{
+			{_hasEscapes = @false;}
+			'\''
+			(	'\\' ~('\r'|'\n') ~('\r'|'\n'|'\'')* {_hasEscapes = @true;}
+			/	0xD800..0xDBFF greedy(0xDC00..0xDFFF)? // surrogate pair
+			/	~('\''|'\\'|'\r'|'\n')
+			)
+			'\''
+			{_textValue = GetUnescapedString(_hasEscapes);}
+			{_value = _c;}
+		};
+		@[private] token BQString @{
+			{_hasEscapes = @false;}
+			'`' ('\\' ~('\r'|'\n') {_hasEscapes = @true;} | ~('`'|'\\'|'\r'|'\n'))*
+			('`' / {_hasEscapes = @true;})
+		};
+
+		// Identifiers -----------------------------------------------------------
+
+		@[private] token IdStartChar @{ '#'|'_'|'a'..'z'|'A'..'Z' };
+		@[private] token IdContChar @{
+			IdStartChar | '0'..'9' | '\'' &!{@[Hoist] LA($LI) == '\'' && LA($LI+1) == '\''}
+		};
+		@[private] token NormalId @{ IdStartChar IdContChar* };
+		@[private] token Id @{
+			{ idText::UString; }
+			(	BQString { _type = TT.BQId; idText = GetUnescapedString(_hasEscapes); }
+			|	NormalId { idText = Text(); }
+			)
+			(	// If there's a string here, it's a custom literal, like regex"[0-9]+"
+				{
+					saveAndRestore(_startPosition);
+					_startPosition = InputPosition;
+					_type = TT.Literal;
+				}
+				DQString
+				{ _value = GetTypeMarkerSymbol(idText, @false); }
+			/	{ _value = ParseIdValue(idText); }
+			)
+		};
+
+		// Operators -------------------------------------------------------------
+
+		@[private] token OpChar @{
+			'~'|'!'|'%'|'^'|'&'|'*'|'-'|'+'|'='|'|'|'<'|'>'|'/'|'?'|':'|'.' };
+		@[private] token Operator @{ ('$'? OpChar+ / '$') {_value = ParseOp();} };
+
+		// Token -----------------------------------------------------------------
+
+		@[k(3), public, override]
+		token NextToken::Maybe!Token @{
+			{	Spaces();
+				_value = @null;
+				_textValue = default(UString);
+				if LA0 == -1 { // EOF
+					return NoValue.Value;
+				};
+				_startPosition = InputPosition;
+			}
+			(	{_type = TT.Newline;}   Newline {_value = WhitespaceTag.Value;}
+			/	{_type = TT.SLComment;} SLComment
+			/	{_type = TT.Literal;}   Number
+			/	{_type = TT.Id;}        Id
+			/	{_type = TT.Literal;}   DQString
+			/	{_type = TT.Literal;}   TQString
+			/	{_type = TT.Literal;}   SQChar
+			/	{_type = TT.TreeDef;}   "@." IdContChar+ {_value = IdToSymbol(Text().Slice(2));}
+			/	{_type = TT.BackRef;}   "@@" IdContChar+ {_value = IdToSymbol(Text().Slice(2));}
+			/	{_type = TT.At;}        '@'
+			/	{_type = TT.Comma;}     ',' {_value = S.Comma;}
+			/	{_type = TT.Semicolon;} ';' {_value = S.Semicolon;}
+			/	{_type = TT.LParen;}    '('
+			/	{_type = TT.RParen;}    ')'
+			/	{_type = TT.LBrack;}    '['
+			/	{_type = TT.RBrack;}    ']'
+			/	{_type = TT.LBrace;}    '{'
+			/	{_type = TT.RBrace;}    '}'
+			/	// In JSON, "a":-1 means "a": -1 (unlike LESv3, which sees a `:-` operator)
+				{_type = TT.Colon;}     ':' &('-' '0'..'9') {_value = S.Colon;}
+			/	Operator
+			/	error _ {_type = TT.Unknown;}
+			)
+			{	Debug.Assert(InputPosition > _startPosition);
+				return (new Token(_type -> int, _startPosition, Text(), default(NodeStyle), _value, _textValue));
+			}
+		};
+	};
+};

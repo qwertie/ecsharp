@@ -128,19 +128,21 @@ namespace Loyc.Syntax.Les
 		/// Secondly, it recognizes normal strings (' " `). These strings stop 
 		/// parsing (with an error) at a newline, and can contain C-style escape 
 		/// sequences: <c>\n \r \' \" \0</c> etc. C#-style verbatim strings are 
-		/// NOT supported.
+		/// NOT supported. Two features of normal strings are off by default: the JSON
+		/// escape <c>\/</c> (see <c>allowSlashEscape</c>) and line continuations (see
+		/// <c>allowLineContinuation</c>).
 		/// </remarks>
-		public static string UnescapeQuotedString(ref UString sourceText, Action<int, string> onError, UString indentation = default(UString), bool allowExtraIndent = false, bool parseAsBytes = true)
+		public static string UnescapeQuotedString(ref UString sourceText, Action<int, string> onError, UString indentation = default(UString), bool allowExtraIndent = false, bool parseAsBytes = true, bool allowSlashEscape = false, bool allowLineContinuation = false)
 		{
 			var sb = new StringBuilder();
-			UnescapeQuotedString(ref sourceText, onError, sb, indentation, allowExtraIndent, parseAsBytes);
+			UnescapeQuotedString(ref sourceText, onError, sb, indentation, allowExtraIndent, parseAsBytes, allowSlashEscape, allowLineContinuation);
 			return sb.ToString();
 		}
 
-		/// <summary>Parses a normal or triple-quoted string that still includes 
-		/// the quotes (see documentation of the first overload) into a 
+		/// <summary>Parses a normal or triple-quoted string that still includes
+		/// the quotes (see documentation of the first overload) into a
 		/// StringBuilder.</summary>
-		public static void UnescapeQuotedString(ref UString sourceText, Action<int, string> onError, StringBuilder sb, UString indentation = default(UString), bool allowExtraIndent = false, bool parseAsBytes = true)
+		public static void UnescapeQuotedString(ref UString sourceText, Action<int, string> onError, StringBuilder sb, UString indentation = default(UString), bool allowExtraIndent = false, bool parseAsBytes = true, bool allowSlashEscape = false, bool allowLineContinuation = false)
 		{
 			bool isTripleQuoted = false, fail;
 			char quoteType = (char)sourceText.PopFirst(out fail);
@@ -150,7 +152,7 @@ namespace Loyc.Syntax.Les
 				sourceText = sourceText.Substring(2);
 				isTripleQuoted = true;
 			}
-			if (!UnescapeString(ref sourceText, quoteType, isTripleQuoted, onError, sb, indentation, allowExtraIndent, parseAsBytes))
+			if (!UnescapeString(ref sourceText, quoteType, isTripleQuoted, onError, sb, indentation, allowExtraIndent, parseAsBytes, allowSlashEscape, allowLineContinuation))
 				onError(sourceText.InternalStart, Localize.Localized("String literal did not end properly"));
 		}
 
@@ -170,6 +172,12 @@ namespace Loyc.Syntax.Les
 		///   form and then translated to three WTF-16 code units (each of which is
 		///   between 0xDC80 and 0xDCFF). If this parameter is false, this behavior
 		///   is turned off and \xNN is parsed the same way as \u00NN.</param>
+		/// <param name="allowSlashEscape">Whether to recognize the JSON escape <c>\/</c>
+		///   in a string that is not triple-quoted.</param>
+		/// <param name="allowLineContinuation">Whether a string that is not triple-quoted
+		///   can continue on the next line. If so, a newline followed by optional spaces
+		///   or tabs and a quote mark (<c>quoteType</c>) is skipped, so that the text
+		///   <c>"Hello, ⏎   "world!"</c> means <c>"Hello, world!"</c>.</param>
 		/// <returns>true if parsing stopped at one or three quote marks, or false
 		/// if parsing stopped at the end of the input string or at a newline (in
 		/// a string that is not triple-quoted).</returns>
@@ -182,7 +190,9 @@ namespace Loyc.Syntax.Les
 			StringBuilder sb,
 			UString indentation = default(UString),
 			bool allowExtraIndent = false,
-			bool parseAsBytes = true)
+			bool parseAsBytes = true,
+			bool allowSlashEscape = false,
+			bool allowLineContinuation = false)
 		{
 			Debug.Assert(quoteType == '"' || quoteType == '\'' || quoteType == '`');
 			bool fail;
@@ -193,10 +203,18 @@ namespace Loyc.Syntax.Les
 				int i0 = sourceText.InternalStart;
 				if (!isTripleQuoted)
 				{
+					if (allowSlashEscape && sourceText[0, '\0'] == '\\' && sourceText[1, '\0'] == '/') {
+						sourceText = sourceText.Substring(2);
+						sb.Append('/');
+						continue;
+					}
 					EscapeC category = 0;
 					int c = ParseHelpers.UnescapeChar(ref sourceText, ref category);
-					if ((c == quoteType || c == '\n') && sourceText.InternalStart == i0 + 1)
+					if ((c == quoteType || c == '\n' || c == '\r' && allowLineContinuation) && sourceText.InternalStart == i0 + 1) {
+						if (c != quoteType && allowLineContinuation && TrySkipLineContinuation(ref sourceText, c, quoteType))
+							continue;
 						return c == quoteType; // end of string
+					}
 
 					if ((category & EscapeC.Unrecognized) != 0) {
 						// This backslash was ignored by UnescapeChar
@@ -275,6 +293,21 @@ namespace Loyc.Syntax.Les
 					sb.AppendCodePoint(c);
 				}
 			}
+		}
+
+		// Called after a newline in a string that is not triple-quoted. Skips the rest of the
+		// newline, then spaces/tabs and a quote mark; returns false if the quote mark is missing.
+		static bool TrySkipLineContinuation(ref UString sourceText, int newline, char quoteType)
+		{
+			UString rest = sourceText;
+			if (newline == '\r' && rest[0, '\0'] == '\n')
+				rest = rest.Substring(1);
+			while (rest[0, '\0'] == ' ' || rest[0, '\0'] == '\t')
+				rest = rest.Substring(1);
+			if (rest[0, '\0'] != quoteType)
+				return false;
+			sourceText = rest.Substring(1);
+			return true;
 		}
 
 		// This function is called after every "\xNN" escape where 0xNN > 0x80.
@@ -414,7 +447,7 @@ namespace Loyc.Syntax.Les
 				return TokenType.NormalOp;
 		}
 
-		static Pair<Symbol, TokenType> GetOperatorNameAndType(UString op)
+		internal static Pair<Symbol, TokenType> GetOperatorNameAndType(UString op)
 		{
 			if (op.Length == 1)
 			{
