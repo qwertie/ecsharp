@@ -208,8 +208,8 @@ namespace Loyc.Syntax.Les
 					if (parseAsBytes) {
 						if ((category & EscapeC.BackslashX) != 0 && c >= 0x80)
 							DetectUtf8(sb);
-						else if (c.IsInRange(0xDC80, 0xDCFF))
-							RecodeSurrogate(sb);
+						else if (c.IsInRange(0xDC80, 0xDCFF) && !(sb.Length > 1 && char.IsHighSurrogate(sb[sb.Length - 2])))
+							RecodeSurrogate(sb); // lone low surrogate (not the second half of an escaped pair)
 					}
 				}
 				else

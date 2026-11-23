@@ -72,6 +72,14 @@ namespace Loyc.Syntax.Les
 		}
 
 		[Test]
+		public void EscapedSurrogatePair()
+		{
+			// A low surrogate that follows a high surrogate is not treated as a byte
+			Test(Mode.Expr, 0, @"""\uD83D\uDCA9""", String("💩"));
+			Test(Mode.Expr, 0, @"""\uDCA9""", String("\uDCED\uDCB2\uDCA9"));
+		}
+
+		[Test]
 		public void OtherParseErrors()
 		{
 			Test(Mode.Stmt, 1, "_u\"-2\";", F.Literal((UString)"-2", (Symbol)"_u"));
