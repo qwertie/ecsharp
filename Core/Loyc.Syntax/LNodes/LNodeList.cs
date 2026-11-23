@@ -53,6 +53,14 @@ namespace Loyc.Syntax
 			}
 			_list = list;
 		}
+		// Wraps a list that is already known to contain no nulls (the public constructor
+		// checks every item, which would make Add() an O(N) operation)
+		static LNodeList Unchecked(VList<LNode> list)
+		{
+			LNodeList result = default;
+			result._list = list;
+			return result;
+		}
 		
 		public LNode this[int index]
 		{
@@ -71,17 +79,17 @@ namespace Loyc.Syntax
 
 		void ICollection<LNode>.Add(LNode item) => Add(item);
 		public LNodeList AddIfNotNull(LNode item) => item == null ? this : Add(item);
-		public LNodeList Add(LNode item) => new LNodeList(_list.Add(item ?? throw new ArgumentNullException(nameof(item))));
+		public LNodeList Add(LNode item) => Unchecked(_list.Add(item ?? throw new ArgumentNullException(nameof(item))));
 		public void Clear() => _list.Clear();
 		public bool Contains(LNode item) => _list.Contains(item);
 		public void CopyTo(LNode[] array, int arrayIndex) => _list.CopyTo(array, arrayIndex);
 		public IEnumerator<LNode> GetEnumerator() => _list.GetEnumerator();
 		public int IndexOf(LNode item) => _list.IndexOf(item);
 		void IList<LNode>.Insert(int index, LNode item) => Insert(index, item);
-		public LNodeList Insert(int index, LNode item) => new LNodeList(_list.Insert(index, item ?? throw new ArgumentNullException(nameof(item))));
+		public LNodeList Insert(int index, LNode item) => Unchecked(_list.Insert(index, item ?? throw new ArgumentNullException(nameof(item))));
 		public bool Remove(LNode item) => _list.Remove(item);
 		void IList<LNode>.RemoveAt(int index) => RemoveAt(index);
-		public LNodeList RemoveAt(int index) => new LNodeList(_list.RemoveAt(index));
+		public LNodeList RemoveAt(int index) => Unchecked(_list.RemoveAt(index));
 		IListSource<LNode> IListSource<LNode>.Slice(int start, int count) => Slice(start, count);
 		public Slice_<LNode> Slice(int start, int count = int.MaxValue) => _list.Slice(start, count);
 		[return: MaybeNull] // There's no attribute like [return: MaybeNullIf("fail")]
@@ -93,11 +101,11 @@ namespace Loyc.Syntax
 		public LNode Last => _list.Last;
 
 		[Obsolete("Please call Initial() instead (this was renamed for consistency; `First` is usually a property that returns the first item)")]
-		public LNodeList First(int count) => new LNodeList(_list.First(count));
-		public LNodeList Initial(int count) => new LNodeList(_list.First(count));
+		public LNodeList First(int count) => Unchecked(_list.First(count));
+		public LNodeList Initial(int count) => Unchecked(_list.First(count));
 		public LNodeList Final(int count) => count > _list.Count ? this : new LNodeList(_list.Slice(_list.Count - count));
 
-		public LNodeList WithoutLast(int count) => new LNodeList(_list.WithoutLast(count));
+		public LNodeList WithoutLast(int count) => Unchecked(_list.WithoutLast(count));
 
 		/// <summary>Maps a list to another list of the same length.</summary>
 		/// <param name="map">A function that transforms each item in the list.</param>
@@ -142,11 +150,11 @@ namespace Loyc.Syntax
 		public LNodeList WhereSelect(Func<LNode, Maybe<LNode>> filter) => new LNodeList(_list.WhereSelect(filter));
 
 		public LNodeList AddRange(VList<LNode> list) => new LNodeList(_list.AddRange(list));
-		public LNodeList AddRange(LNodeList list) => new LNodeList(_list.AddRange(list._list));
+		public LNodeList AddRange(LNodeList list) => Unchecked(_list.AddRange(list._list));
 		public LNodeList AddRange(IReadOnlyList<LNode> list) => new LNodeList(_list.AddRange(list));
 		public LNodeList AddRange(IEnumerable<LNode> list) => new LNodeList(_list.AddRange(list));
 		public LNodeList InsertRange(int index, IReadOnlyList<LNode> list) => new LNodeList(_list.InsertRange(index, list));
-		public LNodeList RemoveRange(int index, int count) => new LNodeList(_list.RemoveRange(index, count));
+		public LNodeList RemoveRange(int index, int count) => Unchecked(_list.RemoveRange(index, count));
 		public LNode Pop() => _list.Pop();
 
 		/// <summary>Returns whether the two list references are the same.
