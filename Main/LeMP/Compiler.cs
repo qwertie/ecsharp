@@ -173,6 +173,7 @@ namespace LeMP
 			if (registerEcsAndLes) {
 				ParsingService.Register(Loyc.Syntax.Les.Les2LanguageService.Value);
 				ParsingService.Register(Loyc.Syntax.Les.Les3LanguageService.Value);
+				ParsingService.Register(Loyc.Syntax.Les.BlesLanguageService.Value);
 				ParsingService.Register(Loyc.Ecs.EcsLanguageService.WithPlainCSharpPrinter, new[] { "cs" });
 				ParsingService.Register(Loyc.Ecs.EcsLanguageService.Value);
 			}
