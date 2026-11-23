@@ -105,7 +105,13 @@ public partial class Les3Lexer
 	
 	token DQString :
 		{bool parseNeeded = false;}
-		(	'"' [ '\\' ~('\r'|'\n') {parseNeeded = true;} | ~('"'|'\\'|'\r'|'\n') ]* 
+		(	'"'
+			[	'\\' ~('\r'|'\n') {parseNeeded = true;}
+			|	// Line continuation: a newline, spaces/tabs and '"' are skipped
+				&(('\r' '\n'? | '\n') (' '|'\t')* '"')
+				Newline(true) (' '|'\t')* '"' {parseNeeded = true;}
+			|	~('"'|'\\'|'\r'|'\n')
+			]*
 			('"' / {parseNeeded = true;}) )
 		{ _textValue = GetUnescapedString(parseNeeded, isTripleQuoted: false); };
 	

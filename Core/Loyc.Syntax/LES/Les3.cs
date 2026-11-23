@@ -83,7 +83,7 @@ namespace Loyc.Syntax.Les
 			UString value;
 			if (hasEscapes) {
 				UString original = Text();
-				value = UnescapeQuotedString(ref original, Error, IndentString, true);
+				value = UnescapeQuotedString(ref original, Error, IndentString, true, allowLineContinuation: true);
 				Debug.Assert(original.IsEmpty);
 			} else {
 				Debug.Assert(CharSource.TryGet(InputPosition - 1, '?') == CharSource.TryGet(_startPosition, '!'));

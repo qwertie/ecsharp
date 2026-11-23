@@ -122,7 +122,7 @@ namespace Loyc.Syntax.Les
 				return "";
 			if (_hasEscapes) {
 				UString original = CharSource.Slice(_startPosition, InputPosition - _startPosition);
-				_textValue = Les3Lexer.UnescapeQuotedString(ref original, Error, IndentString, allowExtraIndent, allowSlashEscape: true);
+				_textValue = Les3Lexer.UnescapeQuotedString(ref original, Error, IndentString, allowExtraIndent, allowSlashEscape: true, allowLineContinuation: true);
 				Debug.Assert(original.IsEmpty);
 			} else {
 				Debug.Assert(CharSource.TryGet(InputPosition - 1, '?') == CharSource.TryGet(_startPosition, '!'));

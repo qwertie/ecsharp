@@ -91,7 +91,13 @@ namespace Loyc.Syntax.Les
 		};
 		@[private] token DQString @{
 			{_hasEscapes = false;}
-			(	'"' [ '\\' _ {_hasEscapes = true;} | ~('"'|'\\'|'\r'|'\n') ]* 
+			(	'"'
+				[	'\\' _ {_hasEscapes = true;}
+				|	// Line continuation: a newline, spaces/tabs and '"' are skipped
+					&(('\r' '\n'? | '\n') (' '|'\t')* '"')
+					Newline(true) (' '|'\t')* '"' {_hasEscapes = true;}
+				|	~('"'|'\\'|'\r'|'\n')
+				]*
 				('"' / {_hasEscapes = true;}) )
 			{UnescapeString(false);}
 		};

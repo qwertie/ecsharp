@@ -91,6 +91,15 @@ namespace Loyc.Syntax.Les
 		}
 
 		[Test]
+		public void StringLineContinuation()
+		{
+			// A newline, spaces/tabs and '"' continue a string without adding a newline
+			Test(Mode.Expr, 0, "\"Hello, \n   \"world!\"", String("Hello, world!"));
+			Test(Mode.Expr, 0, "\"one\r\n\t\"two\r\"three\"", String("onetwothree"));
+			Test(Mode.Expr, 0, "re\"[a-z]+\n  \"[0-9]+\"", F.Literal((UString)"[a-z]+[0-9]+", (Symbol)"re"));
+		}
+
+		[Test]
 		public void OtherParseErrors()
 		{
 			Test(Mode.Stmt, 1, "_u\"-2\";", F.Literal((UString)"-2", (Symbol)"_u"));
