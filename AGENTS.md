@@ -53,6 +53,7 @@ with messages copied unchanged, so when making commits:
 
 ### Prime directives
 
+- Goals: succinct, elegant code that stays small when compiled or minified, uses system resources efficiently at run time, communicates intent clearly, is flexible and extensible, and above all is convenient for developers to use. When you see a more well-rounded solution, suggest it.
 - Concise, elegant, reuseable and reused code are crucial to maximize the team's productivity. Concise does NOT mean minimizing newlines. Instead, follow the generalized DRY principle: factor code to avoid repeating patterns of any kind. When adding features, actively seek out similar functionality to find opportunities for code re-use. Make the code concise via in-function refactoring during the Second Pass. Do not without approval add large ancillary code blocks to handle special cases.
 - Care about Separation of Concerns and Information Hiding
 - To give human reviewers a simpler diff, avoid unnecessary changes during tasks (but you can ignore added/removed BOMs)
